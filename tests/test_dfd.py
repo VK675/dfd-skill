@@ -463,6 +463,19 @@ class Robustness(unittest.TestCase):
         m2 = dfd.load(os.path.join(EX, "webshop.json"))
         self.assertNotIn("G01", {i["code"] for i in dfd.check(m2)})     # Order number is a record key (@) / generated
 
+    def test_grade_shows_naming_notes_and_survives_renamed_system(self):
+        ref = os.path.join(EX, "biblioteca.json")
+        m = dfd.load(ref)
+        m["diagrams"][0]["processes"]["0"] = "Biblioteca"
+        m["diagrams"][1]["processes"]["6"] = "Relatório mensal"          # noun name -> N01 note
+        with tempfile.TemporaryDirectory() as t:
+            p = os.path.join(t, "aluno.json")
+            with open(p, "w", encoding="utf-8") as f: json.dump({k: v for k, v in m.items() if not k.startswith("_")}, f, ensure_ascii=False)
+            per, summ = dfd.grade([p], reference=ref, lang="pt")
+        self.assertIn("Nomes e detalhes", per["aluno"])
+        self.assertIn("N01", per["aluno"])
+        self.assertGreaterEqual(dfd.diff_models(dfd.load(ref), m)["flow_recall"], 0.9)
+
     def test_grade_survives_unreadable_files(self):
         with tempfile.TemporaryDirectory() as t:
             bad = os.path.join(t, "bad.drawio")

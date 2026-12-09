@@ -2223,7 +2223,7 @@ def check_stories(m):
     unused = sorted(label(m, p) for p in leafp - touched)
     return [(n_, p_) for n_, p_, _ in report], unused, {n_: nt for n_, _, nt in report}
 
-def diff_models(a, b):
+def diff_models(a, b, by="name"):
     """Compare two models by names (ids may differ): versions, or a reader's transcription of a picture
     against the source model (round-trip test)."""
     def bare(t):                       # drop ids and copy marks: '5.0 Провести приём *' -> 'провести приём'
@@ -2250,8 +2250,10 @@ def diff_models(a, b):
         def nm(x):
             if x in m["entities"]: return bare(m["entities"][x])
             if x in m["stores"]: return bare(m["stores"][x])
+            if x == "0": return "(the system)"                      # the context process, whatever it is called
+            if by == "id" and re.fullmatch(r"\d+(\.\d+)*", x): return "#" + x
             return bare(procs.get(x, x))
-        els = {nm(x) for x in list(m["entities"]) + list(m["stores"])} | {bare(v) for v in procs.values()}
+        els = {nm(x) for x in list(m["entities"]) + list(m["stores"]) + list(procs)}
         fl = {(nm(f["from"]), nm(f["to"]), norm(f.get("name", ""))) for d in m["diagrams"] for f in d["flows"]}
         return els, fl
     ea, fa = side(a); eb, fb = side(b)
@@ -2299,28 +2301,41 @@ def grade(paths, rules=None, reference=None, top=3, lang=None):
         L = lang or (m.get("rules") or {}).get("report_lang") or m.get("lang", "en")
         class_lang = class_lang or L
         U = ui(L)
-        codes_ = Counter(i["code"] for i in iss if i["severity"] != "info")
+        codes_ = Counter(i["code"] for i in iss if i["code"] not in ("S03", "B05", "T01", "D01", "D03"))
         hist.update(set(codes_))
         for i in iss: example.setdefault(i["code"], msg_text(i, class_lang))
         n_err = sum(1 for i in iss if i["severity"] == "error"); n_warn = sum(1 for i in iss if i["severity"] == "warn")
-        r = diff_models(ref, m) if ref else None
+        r = None
+        if ref:
+            r = max((diff_models(ref, m, by=b_) for b_ in ("name", "id")), key=lambda x: x["flow_recall"])
         recall = f"{r['flow_recall']:.0%}" if r else ""
+        def clean(t): return re.sub(r"\?(\d+)(?:\.0)?", r"(no number)", t)
+        seen_l = set()
+        def once(lst):
+            out_ = []
+            for i in lst:
+                k_ = (i["code"], i["message"])
+                if k_ not in seen_l: seen_l.add(k_); out_.append(i)
+            return out_
         lines = [f"# {name}", "", U["counts"].format(e=n_err, w=n_warn, n=len(notes)) + (f", {U['match']}: {recall}" if r else ""), ""]
-        main = sorted((i for i in iss if i["severity"] in ("error", "warn")), key=teach_weight)[:top]
+        main = once(sorted((i for i in iss if i["severity"] in ("error", "warn")), key=teach_weight))[:top]
         if main:
-            lines += [f"## {U['main']}", ""] + [f"- **{i['code']}** ({i['diagram']}): {msg_text(i, L)}" for i in main] + [""]
-        rest = [i for i in iss if i not in main and i["severity"] != "info"]
-        if rest: lines += [f"## {U['also']}", ""] + [f"- {i['code']} ({i['diagram']}): {msg_text(i, L)}" for i in rest] + [""]
+            lines += [f"## {U['main']}", ""] + [f"- **{i['code']}** ({i['diagram']}): {clean(msg_text(i, L))}" for i in main] + [""]
+        rest = once(i for i in iss if i not in main and i["severity"] != "info")
+        if rest: lines += [f"## {U['also']}", ""] + [f"- {i['code']} ({i['diagram']}): {clean(msg_text(i, L))}" for i in rest] + [""]
+        infos = once(i for i in iss if i["severity"] == "info" and i["code"] not in ("S03", "B05", "T01", "D01", "D03"))
+        if infos: lines += [f"## {U['names']}", ""] + [f"- {i['code']} ({i['diagram']}): {clean(msg_text(i, L))}" for i in infos] + [""]
         if notes: lines += [f"## {U['drawing']}", ""] + [f"- {n}" for n in notes] + [""]
         if r and r["flows_only_in_first"]:
             lines += [f"## {U['ref_missing']}", ""] + [f"- {a} -> {b}: '{c}'" for a, b, c in r["flows_only_in_first"]] + [""]
         per[name] = "\n".join(lines)
-        rows.append((name, n_err, n_warn, len(notes), recall))
+        rows.append((name, n_err, n_warn, f"{len(notes)} / {len(infos)}", recall))
     U = ui(class_lang or "en")
     summ = [f"# {U['class']}", "", f"| {U['student']} | {U['cols']} |", "|---|---|---|---|---|"]
     summ += [f"| {a} | {b} | {c} | {d} | {e} |" for a, b, c, d, e in rows]
     summ += ["", f"## {U['common']}", "", "| Code | # | |", "|---|---|---|"]
-    summ += [f"| {c} | {n} | {U['eg']} {example[c][:110]} |" for c, n in hist.most_common()]
+    def cut(t, n=140): return t if len(t) <= n else t[:n].rsplit(" ", 1)[0] + " …"
+    summ += [f"| {c} | {n} | {U['eg']} {cut(example[c])} |" for c, n in hist.most_common()]
     return per, "\n".join(summ) + "\n"
 
 # ----------------------------------------------------------------- cli
