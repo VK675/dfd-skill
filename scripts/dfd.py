@@ -1130,8 +1130,9 @@ def to_drawio(m):
             elif k == "entity":
                 val, st = html.escape(m["entities"][x]) + (" *" if dup else ""), notation["entity"]
             elif k == "store":
-                val = (f"<b>{html.escape(x)}</b>&nbsp;&nbsp;|&nbsp;&nbsp;{html.escape(m['stores'][x])}"
-                       if m.get("notation") == "gane-sarson" else f"{html.escape(x)} {html.escape(m['stores'][x])}")
+                gs_div = 14 + 8 * len(x) if m.get("notation") == "gane-sarson" else 0    # x of the id/name divider
+                val = (f"<b>{html.escape(x)}</b>" + "&nbsp;" * 5 + html.escape(m['stores'][x])
+                       if gs_div else f"{html.escape(x)} {html.escape(m['stores'][x])}")
                 if dup: val += " *"
                 st = notation["store"]
             else:
@@ -1139,6 +1140,10 @@ def to_drawio(m):
             st = st + f"dfdId={urllib.parse.quote(x0, safe='')};"                   # lets import / sync keep ids (round trip)
             cells.append(f'<mxCell id="{cid(x0)}" value="{xesc(val, {chr(34): "&quot;"})}" style="{st}" vertex="1" parent="1">'
                          f'<mxGeometry x="{px:.0f}" y="{py:.0f}" width="{w}" height="{h}" as="geometry"/></mxCell>')
+            if k == "store" and gs_div:                     # Gane–Sarson: a real line between id and name
+                cells.append(f'<mxCell id="{cid(x0)}_div" value="" style="endArrow=none;html=1;dfdDeco=1;" edge="1" parent="1">'
+                             f'<mxGeometry relative="1" as="geometry"><mxPoint x="{px + gs_div:.0f}" y="{py:.0f}" as="sourcePoint"/>'
+                             f'<mxPoint x="{px + gs_div:.0f}" y="{py + h:.0f}" as="targetPoint"/></mxGeometry></mxCell>')
         if True:                                        # every page: exact ports + placed labels
             geo = page_geometry(m, d, pos, flows)
             d["_metrics"] = page_metrics(geo, pos)
@@ -1535,7 +1540,7 @@ def import_drawio(paths):
                 geo[cid] = tuple(float(g.get(k, 0)) for k in ("x", "y", "width", "height"))
         verts, texts, edges, elabels = {}, {}, {}, {}
         for cid, c in cells.items():
-            if "dfdLegend=1" in (c.get("style") or ""): continue      # key/footer written by this script
+            if "dfdLegend=1" in (c.get("style") or "") or "dfdDeco=1" in (c.get("style") or ""): continue   # key, footer, dividers
             if "dfdMeta=1" in (c.get("style") or ""):
                 try: meta_found.update(json.loads(c.get("value", "")))
                 except ValueError: pass
@@ -1613,6 +1618,7 @@ def import_drawio(paths):
                 d["processes"][pid] = nm or "(no name)"
                 idmap[cid] = pid
             elif k == "store":
+                v1 = re.sub(r"\s*\|\s*", " ", v1) if (style_val(cells[cid].get("style"), "dfdId")) else v1
                 own = (style_val(cells[cid].get("style"), "dfdId") or "").split("#")[0]
                 mm = re.match(r"^\s*(D\d+|DS\d+|M\d+|T\d+)\s*[|:\-–]?\s*(.*)$", v1, re.I)
                 sid, nm = (mm.group(1).upper(), mm.group(2)) if mm else (None, v1)

@@ -10,8 +10,8 @@
 | 8 | D1 Products | store | Shop backend |  | T R I D |  | | |
 | 9 | D2 Orders | store | Shop backend |  | T R I D |  | | |
 | 10 | D3 Customers | store | Shop backend |  | T R I D |  | | |
-| 11 | Customer → 1.0 Authenticate customer: Registration [PII · HTTPS · none (public sign-up, rate-limited)] | flow (crosses boundary) | Internet (untrusted) → Shop backend | PII | T I D | T: untrusted input - validated where it enters 1.0 Authenticate customer?; D: what if it stops or floods? | | |
-| 12 | Customer → 1.0 Authenticate customer: Login [secret · HTTPS · password (this is the login)] | flow (crosses boundary) | Internet (untrusted) → Shop backend | secret | T I D | T: untrusted input - validated where it enters 1.0 Authenticate customer?; D: what if it stops or floods? | | |
+| 11 | Customer → 1.0 Authenticate customer: Registration [PII · HTTPS · none (public)] | flow (crosses boundary) | Internet (untrusted) → Shop backend | PII | T I D | T: untrusted input - validated where it enters 1.0 Authenticate customer?; D: what if it stops or floods? | | |
+| 12 | Customer → 1.0 Authenticate customer: Login [secret · HTTPS · password] | flow (crosses boundary) | Internet (untrusted) → Shop backend | secret | T I D | T: untrusted input - validated where it enters 1.0 Authenticate customer?; D: what if it stops or floods? | | |
 | 13 | Customer → 2.0 Take order: Order [PII · HTTPS · session] | flow (crosses boundary) | Internet (untrusted) → Shop backend | PII | T I D | T: untrusted input - validated where it enters 2.0 Take order?; D: what if it stops or floods? | | |
 | 14 | 3.0 Take payment → Payment provider: Payment request [HTTPS · API key] | flow (crosses boundary) | Shop backend → Third party |  | T I D | D: what if it stops or floods? | | |
 | 15 | Payment provider → 3.0 Take payment: Payment result [webhook · signature] | flow (crosses boundary) | Third party → Shop backend |  | T I D | T: untrusted input - validated where it enters 3.0 Take payment?; D: what if it stops or floods? | | |
