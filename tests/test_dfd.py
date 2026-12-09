@@ -212,9 +212,10 @@ class OwnMethods(unittest.TestCase):
         m["stories"] = [
             {"name": "side read", "flows": ["Cota do livro", "Dados do exemplar", "Exemplar disponível"]},
             {"name": "outside step", "flows": ["Relatório mensal", "Dados de livro", "Dados de livro"]},
-            {"name": "context level", "flows": ["Pedido de reserva", "Aviso de disponibilidade"]}]
+            {"name": "context level", "flows": ["Pedido de reserva", "Aviso de disponibilidade"]},
+            {"name": "context, decomposed process", "flows": ["Pedido de empréstimo", "Comprovativo de empréstimo"]}]
         rep, _, outside = dfd.check_stories(m)
-        self.assertEqual([p for _, p in rep], [[], [], []])
+        self.assertEqual([p for _, p in rep], [[], [], [], []])
         self.assertTrue(outside["outside step"])
 
     def test_examples_stories_pass(self):

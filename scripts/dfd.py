@@ -2232,53 +2232,64 @@ def lineage(m, target, field=None, max_chains=6):
         result[fld] = chains
     return start, result
 
-def check_stories(m):
-    """Own method 'story replay': each story lists the flow names one real case travels through, in order.
-    A step continues the story if it leaves where the story is (a process it reached, a store it wrote, or a
-    process inside/around it on another level), if it is a store read into the process the story is at
-    (side input), or if it starts at an external entity (a new outside step: noted, not an error)."""
-    leaf = flatten(m)
-    allf = [dict(f, _d=d) for d in m["diagrams"] for f in d["flows"]]
-    def find(n):
-        hit = [f for f in leaf if norm(f.get("name", "")) == norm(n)]
-        return hit or [f for f in allf if norm(f.get("name", "")) == norm(n)]
+def _replay(m, names, flows):
+    """One story over one set of flows. Returns (problems, outside notes, flows used)."""
+    def find(n): return [f for f in flows if norm(f.get("name", "")) == norm(n)]
     def same(x, y):
         if x == y: return True
         if kind_any(m, x) == kind_any(m, y) == "process": return descends(x, y) or descends(y, x)
         return False
-    report, used = [], set()
+    problems, notes_, used = [], [], []
+    at, written = set(), set()
+    for k, n in enumerate(names):
+        F = find(n)
+        if not F: problems.append(f"'{n}' is not a flow here"); at = set(); continue
+        used += F
+        if k == 0 or not at:
+            at = {f["to"] for f in F}; written |= {f["to"] for f in F if f["to"] in m["stores"]}; continue
+        nxt, ok = set(), False
+        for f in F:
+            if any(same(f["from"], x) for x in at) or f["from"] in written:
+                ok = True; nxt.add(f["to"])
+            elif f["from"] in m["stores"] and any(same(f["to"], x) for x in at):
+                ok = True; nxt |= at
+            elif f["from"] in m["entities"]:
+                ok = True; nxt.add(f["to"])
+                notes_.append(f"'{n}' starts at {label(m, f['from'])}: an outside step (fine if the case continues outside the system)")
+        if not ok:
+            ends = ", ".join(sorted({label(m, x) for x in at})); starts = ", ".join(sorted({label(m, f["from"]) for f in F}))
+            problems.append(f"break before '{n}': the story is at {ends}, but '{n}' starts at {starts}")
+            nxt = {f["to"] for f in F}
+        written |= {x for x in nxt if x in m["stores"]}
+        at = nxt
+    return problems, notes_, used
+
+def check_stories(m):
+    """Own method 'story replay': each story lists the flow names one real case travels through, in order.
+    It is replayed on the leaf-level graph and on every single diagram; it passes if it walks through on any of
+    them (so a story can be written at the level of detail the user thinks in). A step continues if it leaves where
+    the story is, is a store read into the current process (side input), or starts at an external entity (outside step)."""
+    leaf = flatten(m)
+    decomposed = any(d["expands"] is not None for d in m["diagrams"])
+    levels = [("leaf", leaf)] + [(diagram_title(m, d), [dict(f, _d=d) for f in d["flows"]]) for d in m["diagrams"]
+                                 if not (decomposed and d["expands"] is None)]   # on the context everything meets at 0
+    report, outside, used_flows = [], {}, []
     for st in m.get("stories", []):
         names = st.get("flows", [])
-        problems, notes_ = [], []
-        at, written = set(), set()
-        for k, n in enumerate(names):
-            F = find(n)
-            if not F: problems.append(f"'{n}' is not a flow in the model"); at = set(); continue
-            used.add(norm(n))
-            if k == 0 or not at:
-                at = {f["to"] for f in F}; written |= {f["to"] for f in F if f["to"] in m["stores"]}; continue
-            nxt, ok = set(), False
-            for f in F:
-                if any(same(f["from"], x) for x in at) or f["from"] in written:
-                    ok = True; nxt.add(f["to"])
-                elif f["from"] in m["stores"] and any(same(f["to"], x) for x in at):
-                    ok = True; nxt |= at                                  # side read into the current process
-                elif f["from"] in m["entities"]:
-                    ok = True; nxt.add(f["to"])
-                    notes_.append(f"'{n}' starts at {label(m, f['from'])}: an outside step (fine if the case continues outside the system)")
-            if not ok:
-                ends = ", ".join(sorted({label(m, x) for x in at}))
-                starts = ", ".join(sorted({label(m, f["from"]) for f in F}))
-                problems.append(f"break before '{n}': the story is at {ends}, but '{n}' starts at {starts}")
-                nxt = {f["to"] for f in F}
-            written |= {x for x in nxt if x in m["stores"]}
-            at = nxt
-        report.append((st.get("name", "?"), problems + [] , notes_))
-    touched = {x for f in leaf if norm(f.get("name", "")) in used for x in (f["from"], f["to"])
-               if kind_any(m, x) == "process"}
+        best = None
+        for lvl, fl in levels:
+            pr, nt, us = _replay(m, names, fl)
+            if best is None or len(pr) < len(best[0]): best = (pr, nt, us, lvl)
+            if not pr: break
+        pr, nt, us, lvl = best
+        if pr and all("is not a flow here" in x for x in pr):
+            pr = [x.replace("is not a flow here", "is not a flow in the model") for x in pr]
+        report.append((st.get("name", "?"), pr)); outside[st.get("name", "?")] = nt; used_flows += us
+    used = {norm(f.get("name", "")) for f in used_flows}
+    touched = {x for f in leaf if norm(f.get("name", "")) in used for x in (f["from"], f["to"]) if kind_any(m, x) == "process"}
     leafp = {x for f in leaf for x in (f["from"], f["to"]) if kind_any(m, x) == "process"}
     unused = sorted(label(m, p) for p in leafp - touched)
-    return [(n_, p_) for n_, p_, _ in report], unused, {n_: nt for n_, _, nt in report}
+    return report, unused, outside
 
 def diff_models(a, b, by="name"):
     """Compare two models by names (ids may differ): versions, or a reader's transcription of a picture
