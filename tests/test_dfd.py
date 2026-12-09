@@ -325,6 +325,17 @@ class HouseRules(unittest.TestCase):
         for f in os.listdir(os.path.join(ROOT, "rules")):
             dfd.apply_rules(base_model(), os.path.join(ROOT, "rules", f))
 
+class Robustness(unittest.TestCase):
+    def test_grade_survives_unreadable_files(self):
+        with tempfile.TemporaryDirectory() as t:
+            bad = os.path.join(t, "bad.drawio")
+            with open(bad, "w") as f: f.write("garbage")
+            ok = os.path.join(t, "ok.drawio")
+            with open(ok, "w", encoding="utf-8") as f: f.write(dfd.to_drawio(base_model()))
+            per, summ = dfd.grade([bad, ok])
+            self.assertIn("unreadable", summ)
+            self.assertIn("ok", per)
+
 class Outputs(unittest.TestCase):
     def test_cli_outputs(self):
         with tempfile.TemporaryDirectory() as t:

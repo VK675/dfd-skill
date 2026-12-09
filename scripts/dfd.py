@@ -1289,7 +1289,12 @@ def to_mermaid(m):
 # ----------------------------------------------------------------- draw.io import
 
 def read_pages(path):
-    tree = ET.parse(path)
+    try:
+        tree = ET.parse(path)
+    except FileNotFoundError:
+        raise SystemExit(f"no such file: {path}")
+    except (ET.ParseError, OSError) as e:
+        raise SystemExit(f"{path}: not a readable draw.io file ({e})")
     root = tree.getroot()
     if root.tag == "mxGraphModel":
         return [("Page-1", root)]
@@ -1933,7 +1938,7 @@ def grade(paths, rules=None, reference=None, top=3):
                 for d in m["diagrams"]: d.pop("page", None)
             apply_rules(m, rules)
             iss = check(m)
-        except SystemExit as e:
+        except (SystemExit, ValueError, KeyError, TypeError, AttributeError, zlib.error) as e:
             per[name] = f"# {name}\n\nCould not read the file: {e}\n"; rows.append((name, "-", "-", "-", "unreadable")); continue
         codes_ = Counter(i["code"] for i in iss if i["severity"] != "info")
         hist.update(set(codes_))
