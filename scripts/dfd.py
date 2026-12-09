@@ -260,6 +260,10 @@ VERB_EN |= {"monitor", "assess", "filter", "transfer", "enter", "answer", "total
             "fulfill", "gather", "hire", "index", "ingest", "keep", "label", "link", "lock", "notify", "obtain", "pick", "predict",
             "prioritise", "prioritize", "produce", "purge", "register", "restock", "retrain", "sell", "serve", "store", "take",
             "tag", "trigger", "update", "validate", "welcome", "assemble", "deliver", "plan", "control", "manage", "handle"}
+VERB_NOUN = {"route", "record", "invoice", "order", "plan", "report", "schedule", "book", "price", "quote", "score", "list",
+             "label", "log", "link", "tag", "test", "sign", "ship", "post", "process", "request", "return", "transfer", "total",
+             "answer", "control", "monitor", "audit", "search", "rate", "mark", "store", "set", "start", "stop", "scan", "index",
+             "pickup", "customer", "payment", "account", "data", "user", "file", "stock", "fee", "member", "grade"}
 NOUN_EN = {"payroll", "login", "logon", "logout", "website", "homepage", "dashboard", "database", "backend", "frontend",
            "inventory", "account", "customer", "user", "data", "information", "system", "module", "portal", "stock"}
 NOUN_PHRASE_END = {"management", "control", "planner", "handling", "processing", "system", "module", "service", "manager",
@@ -274,6 +278,8 @@ def looks_like_verb(name, lang):
     if w in NOUN_START: return False
     if lang == "en":
         if len(words) > 1 and words[-1] in NOUN_PHRASE_END: return False      # "Order management", "Route planner"
+        if len(words) > 1 and re.search(r"(ing|tion|sion)$", words[-1]) and (w not in VERB_EN or w in VERB_NOUN):
+            return False                                                       # "Route planning", "Fee calculation", "Record keeping"
         if w in NOUN_EN: return False
         return w in VERB_EN or (len(w) > 2 and not NOUNISH.search(w) and not re.search(r"(ory|ure|ism|ist|age|ics|y)$", w))
     if lang == "ru": return bool(re.match(r"^[а-я]+(ть|ти|ться|тись)$", w))

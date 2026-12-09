@@ -51,7 +51,7 @@
 | S08 | **warn**: two entity ids with the same name: one element drawn under two ids? |
 | N10 | **warn**: flow label looks like control flow (retry, if, else, loop, next step, se, repetir, если, повторить). A DFD has no order or decisions. |
 
-N01 uses a verb lexicon (en, ~250 business verbs), the infinitive endings (pt -ar/-er/-ir/-por, but agent nouns -dor/-tor/-sor are nouns; ru -ть/-ти/-ться) and noun-phrase patterns ("Order management", "Route planner", "Gestão de…", "Обработка…"). It is a heuristic: phrase it as a question. Empty process names are an **error** (N06).
+N01 uses a verb lexicon (en, ~250 business verbs), the infinitive endings (pt -ar/-er/-ir/-por, but agent nouns -dor/-tor/-sor are nouns; ru -ть/-ти/-ться) and noun-phrase patterns ("Order management", "Route planner", "Route planning", "Fee calculation" when the first word is not a clear imperative, "Gestão de…", "Обработка…"). It is a heuristic: phrase it as a question. Empty process names are an **error** (N06).
 
 ## Time (T), info level
 | Code | Meaning |
