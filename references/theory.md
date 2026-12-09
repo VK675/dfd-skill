@@ -47,7 +47,7 @@ SSADM: processes are boxes with id + location strip, stores D# (computer) / M# (
 | Context: one process, no stores | Stores are internal; the context shows only the boundary. |
 | **Balancing**: a child has exactly its parent process's inputs and outputs | Levels must tell the same story. Sub-flows are allowed when the dictionary defines the parent flow as their sum. |
 | Local stores appear first in the child | A store used only inside process 3 is hidden at the level above (information hiding). A store shared by two processes must appear at the level where both are visible. |
-| No control flow | No decisions, diamonds, loops, start/end, "if". Outcomes become data flows ("Aviso de falta de stock"); the logic goes to the minispec. |
+| No control flow | No decisions, diamonds, loops, start/end, "if". Outcomes become data flows ("Aviso de falta de stock"); the logic goes to the minispec. This is the DeMarco/Yourdon/Gane–Sarson position; some textbooks (Dennis, Wixom & Roth) and real-time extensions (Ward–Mellor) draw dashed *control* flows such as "time to run the weekly payroll". If a course allows them, set `control_flows_allowed` in the house rules and mark those flows `"control": true`. |
 | Logical DFD has no physical details | "Validar pagamento", not "Rececionista verifica no Excel". Physical details belong in a physical DFD. |
 
 ## 4. Logical vs physical; how to find the processes

@@ -93,7 +93,7 @@ def disp_pid(pid):
     return pid + ".0" if "." not in pid else pid
 
 RULE_DEFAULTS = {"stores_on_context": False, "name_store_flows": False, "numbering": "1.0", "max_processes": 9,
-                 "verbs_required": True, "severity": {}, "report_lang": None}
+                 "verbs_required": True, "severity": {}, "report_lang": None, "control_flows_allowed": False}
 
 def apply_rules(m, path=None):
     """House rules of a course or team (references/house-rules.md): from the model's "rules" and/or a rules file.
@@ -374,7 +374,10 @@ def check(m):
             if nm and not (m.get("physical") or flat(m)) and PHYSICAL.search(" " + norm(nm) + " "):
                 add("info", "N09", W, f"flow '{nm}' names a medium or tool, not data: in a logical DFD name the data "
                     "(the content of the e-mail, sheet or message); keep tools for a physical DFD")
-            if nm and CONTROL.search(" " + norm(nm) + " "):
+            if f.get("control") and not R["control_flows_allowed"]:
+                add("warn", "N10", W, f"flow '{nm}' is marked as a control flow: the classic DFD rules have none "
+                    "(allowed only if the course says so: house rule control_flows_allowed)")
+            if nm and CONTROL.search(" " + norm(nm) + " ") and not (f.get("control") and R["control_flows_allowed"]):
                 add("warn", "N10", W, f"flow '{nm}' looks like control flow (retry, if, loop, next step): a DFD has no order or decisions; "
                     "show the data, put the rule in the process's minispec")
             if "store" in (ka, kb) and d["expands"] is None and not flat(m) and not R["stores_on_context"]:
@@ -502,7 +505,7 @@ def check(m):
                 add("info", "N07", diagram_title(m, d), f"flow '{f['name']}' contains a generic word (data/dados/данные): name the data itself")
             if n_ in VAGUE:
                 add("info", "N07", diagram_title(m, d), f"flow '{f['name']}' is too generic: which data exactly? (name it, or define it in the dictionary)")
-            if n_ in SIGNAL or re.search(r"\b(valid[oa]?|ok|aceite|aprovad[oa])$", n_):
+            if (n_ in SIGNAL or re.search(r"\b(valid[oa]?|ok|aceite|aprovad[oa])$", n_)) and not (f.get("control") and R["control_flows_allowed"]):
                 add("info", "N08", diagram_title(m, d), f"flow '{f['name']}' looks like a control signal (yes/no/valid), not data: "
                     "pass the data itself, or move the decision into the minispec")
 
@@ -1151,7 +1154,7 @@ def to_drawio(m):
                 pa, pb = pos[a], pos[b]
                 port_style = (f"exitX={(x0 - pa[0]) / pa[2]:.3f};exitY={(y0 - pa[1]) / pa[3]:.3f};exitDx=0;exitDy=0;exitPerimeter=0;"
                               f"entryX={(x1 - pb[0]) / pb[2]:.3f};entryY={(y1 - pb[1]) / pb[3]:.3f};entryDx=0;entryDy=0;entryPerimeter=0;")
-                st_e = EDGE + port_style + ("strokeColor=#b85450;" if crosses(m, f) else "") + flow_attr_style(f)
+                st_e = EDGE + port_style + ("strokeColor=#b85450;" if crosses(m, f) else "") + flow_attr_style(f) + ("dashed=1;dfdControl=1;" if f.get("control") else "")
                 lab = e["lab"]
                 val = xesc(e["text"], {chr(34): "&quot;"}).replace("\n", "&#10;")
                 cells.append(f'<mxCell id="e{ei}" value="{val}" style="{st_e}" edge="1" parent="1" source="{cid(a)}" target="{cid(b)}">'

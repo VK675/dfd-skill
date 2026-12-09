@@ -125,13 +125,13 @@ Naming the arrow that is wrong is fine; naming what it should be is not.
 
 - Every flow has a process at one end at least: no entity→entity, entity→store, store→store.
 - Every flow is named with a **noun** for the data (Pedido, Fatura, Order details). Unnamed flows only to/from a store when they move the whole record.
-- Processes are **verb + object** (Registar encomenda, Validate payment) and numbered: 1.0, 2.0 … then 2.1, 2.2 … Numbers are ids, not order.
+- Processes are **verb + object** (Registar encomenda, Validate payment) and numbered: 1.0, 2.0 … then 2.1, 2.2 … (the common style; some courses write 1, 2 or P1: `numbering` house rule). Numbers are ids, not order.
 - Context diagram: exactly one process, no stores.
 - Each process has at least one input and one output (no black hole, no miracle) and its outputs can be made from its inputs (no grey hole).
 - Every store is written by some process and read by some process somewhere in the model.
 - **Balancing:** a child diagram has exactly the parent process's inputs and outputs, same entities, same names, or parts defined in the data dictionary (`Pedido = Dados do cliente + Produto + Data`). Stores used only inside one process may first appear in its child (local stores).
 - 3–9 processes per diagram; stop decomposing when a process can be described in about one page of structured English (a minispec).
-- No decisions, diamonds, loops, start/end symbols, "if" labels or physical details (Excel, e-mail, WhatsApp) in a logical DFD. Those belong in the minispec, a flowchart or a physical DFD.
+- No decisions, diamonds, loops, start/end symbols, "if" labels or physical details (Excel, e-mail, WhatsApp) in a logical DFD. Those belong in the minispec, a flowchart or a physical DFD. (Classic rule; a few textbooks allow dashed control flows: follow the course, `control_flows_allowed`.)
 
 ## Done when
 

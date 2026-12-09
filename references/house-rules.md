@@ -10,6 +10,7 @@ Textbooks disagree on details and every course picks its own. SKILL.md says the 
 | `max_processes` | 9 | R11 limit per diagram (7±2; some teachers say 7). |
 | `verbs_required` | true | false turns the verb heuristic N01 off (component names in engineer diagrams). |
 | `severity` | {} | Per code: "error", "warn", "info" or "off". Example: `{"N01": "warn", "G01": "off"}`. Codes: `rules.md`. |
+| `control_flows_allowed` | false | Dennis/Wixom/Roth-style dashed control flows. true: flows marked `"control": true` are drawn dashed and N08/N10 are not raised for them. |
 | `report_lang` | the model's `lang` | Language of `check` and `grade` output: a short headline per problem in pt/ru/en; the detail after it names the elements and is still English. |
 | `lang`, `levels`, `notation` | — | Same meaning as in the model (`model-format.md`). |
 
