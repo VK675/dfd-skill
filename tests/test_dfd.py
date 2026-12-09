@@ -335,6 +335,19 @@ class HouseRules(unittest.TestCase):
             dfd.apply_rules(base_model(), os.path.join(ROOT, "rules", f))
 
 class Robustness(unittest.TestCase):
+    def test_blank_png_is_detected(self):
+        import struct, zlib
+        sys.path.insert(0, os.path.join(ROOT, "scripts")); import preview
+        def png(rows, w):
+            def ch(t, d): return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d))
+            return (b"\x89PNG\r\n\x1a\n" + ch(b"IHDR", struct.pack(">IIBBBBB", w, len(rows), 8, 2, 0, 0, 0))
+                    + ch(b"IDAT", zlib.compress(b"".join(rows))) + ch(b"IEND", b""))
+        with tempfile.TemporaryDirectory() as t:
+            white = os.path.join(t, "w.png"); drawn = os.path.join(t, "d.png")
+            with open(white, "wb") as f: f.write(png([b"\x00" + b"\xff" * 60] * 20, 20))
+            with open(drawn, "wb") as f: f.write(png([b"\x00" + b"\x00" * 60] * 20, 20))
+            self.assertTrue(preview.png_is_blank(white)); self.assertFalse(preview.png_is_blank(drawn))
+
     def test_grade_survives_unreadable_files(self):
         with tempfile.TemporaryDirectory() as t:
             bad = os.path.join(t, "bad.drawio")
