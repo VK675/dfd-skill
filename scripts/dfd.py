@@ -18,6 +18,8 @@
                                                       compare by names: versions, or a reader's transcription
                                                       ('from | to | label' lines) of one page (round-trip test)
   python3 dfd.py sync    model.json edited.drawio [--write]   take shapes moved in draw.io back into "positions"
+  python3 dfd.py grade   a.drawio b.drawio ... -o reports/ [--rules course.json] [--reference teacher.json]
+                                                      teacher mode: one report per student + class summary
   python3 dfd.py import  a.drawio [b.drawio ...] [-o model.json] [--check]
                                                       read an existing draw.io DFD into a model
 
@@ -966,34 +968,46 @@ def layout(m, d, flows):
 
 
 LEGEND_TXT = {
-    "pt": ("Legenda", "Processo", "Entidade externa", "Depósito de dados", "Fluxo de dados", "* elemento repetido"),
-    "en": ("Key", "Process", "External entity", "Data store", "Data flow", "* element drawn twice"),
-    "ru": ("Обозначения", "Процесс", "Внешняя сущность", "Хранилище данных", "Поток данных", "* элемент повторён"),
+    "pt": ("Legenda", "Processo", "Entidade externa", "Depósito de dados", "Fluxo de dados", "* elemento repetido",
+           "Processo noutra página", "Fronteira de confiança", "Fluxo que cruza a fronteira"),
+    "en": ("Key", "Process", "External entity", "Data store", "Data flow", "* element drawn twice",
+           "Process on another page", "Trust boundary", "Flow crossing a boundary"),
+    "ru": ("Обозначения", "Процесс", "Внешняя сущность", "Хранилище данных", "Поток данных", "* элемент повторён",
+           "Процесс на другой странице", "Граница доверия", "Поток через границу"),
 }
 
-def legend_cells(m, x, y, copies, notation):
+def legend_cells(m, x, y, copies, notation, kinds=("process", "entity", "store"), zones=False, crossing=False):
+    """Key with only the symbols this page uses (visual.md)."""
     t = LEGEND_TXT.get(m.get("lang", "pt"), LEGEND_TXT["pt"])
     small = "fontSize=11;"
-    g = notation["process"].replace("fontSize=13;", "fontSize=9;")
-    rows = [
-        (f"text;html=1;align=left;fontStyle=1;{small}", t[0], x, y, 120, 18),
-        (g.replace("aspect=fixed;", ""), "", x, y + 24, 26, 26 if m.get("notation") != "gane-sarson" else 18),
-        (f"text;html=1;align=left;{small}", t[1], x + 34, y + 27, 130, 20),
-        (notation["entity"].replace("fontSize=13;", ""), "", x, y + 58, 26, 18),
-        (f"text;html=1;align=left;{small}", t[2], x + 34, y + 57, 130, 20),
-        (notation["store"].replace("fontSize=13;", ""), "", x, y + 86, 26, 14),
-        (f"text;html=1;align=left;{small}", t[3], x + 34, y + 83, 130, 20),
-        (f"text;html=1;align=left;{small}", t[4], x + 34, y + 109, 130, 20),
-    ]
-    if copies: rows.append((f"text;html=1;align=left;{small}", t[5], x, y + 133, 170, 20))
+    txt = f"text;html=1;align=left;{small}"
+    rows = [(f"text;html=1;align=left;fontStyle=1;{small}", t[0], x, y, 120, 18)]
+    cy = y + 24
+    def add_row(shape_style, w, h, label_, edge=None):
+        nonlocal cy
+        if edge: rows.append(("EDGE", edge, x, cy + 11, 26, 0))
+        else: rows.append((shape_style, "", x, cy + (22 - h) / 2, w, h))
+        rows.append((txt, label_, x + 34, cy + 1, 150, 20)); cy += 28
+    if "process" in kinds:
+        g = notation["process"].replace("fontSize=13;", "fontSize=9;").replace("fontSize=12;", "fontSize=9;").replace("aspect=fixed;", "")
+        add_row(g, 26, 22 if m.get("notation") != "gane-sarson" else 18, t[1])
+    if "entity" in kinds: add_row(notation["entity"].replace("fontSize=13;", ""), 26, 18, t[2])
+    if "store" in kinds: add_row(notation["store"].replace("fontSize=13;", ""), 26, 14, t[3])
+    if "offpage" in kinds: add_row(OFFPAGE, 26, 16, t[6])
+    add_row(None, 0, 0, t[4], edge="endArrow=block;endFill=1;html=1;")
+    if crossing: add_row(None, 0, 0, t[8], edge="endArrow=block;endFill=1;html=1;strokeColor=#b85450;")
+    if zones: add_row(BOUNDARY.replace("strokeWidth=2;", "strokeWidth=1;dashPattern=4 3;"), 26, 16, t[7])
+    if copies: rows.append((txt, t[5], x, cy, 170, 20)); cy += 24
     out = [f'<mxCell id="lg_box" value="" style="dfdLegend=1;rounded=0;html=1;fillColor=#ffffff;strokeColor=#bbbbbb;" vertex="1" parent="1">'
-           f'<mxGeometry x="{x - 8}" y="{y - 6}" width="182" height="{162 if copies else 140}" as="geometry"/></mxCell>']
+           f'<mxGeometry x="{x - 8}" y="{y - 6}" width="200" height="{cy - y + 10}" as="geometry"/></mxCell>']
     for i, (st, v, a, b, w, h) in enumerate(rows):
+        if st == "EDGE":
+            out.append(f'<mxCell id="lg{i}" value="" style="dfdLegend=1;{v}" edge="1" parent="1">'
+                       f'<mxGeometry relative="1" as="geometry"><mxPoint x="{a}" y="{b:.0f}" as="sourcePoint"/>'
+                       f'<mxPoint x="{a + w}" y="{b:.0f}" as="targetPoint"/></mxGeometry></mxCell>')
+            continue
         out.append(f'<mxCell id="lg{i}" value="{xesc(v)}" style="dfdLegend=1;{st}" vertex="1" parent="1">'
-                   f'<mxGeometry x="{a}" y="{b}" width="{w}" height="{h}" as="geometry"/></mxCell>')
-    out.append(f'<mxCell id="lg_arrow" value="" style="dfdLegend=1;endArrow=block;endFill=1;html=1;" edge="1" parent="1">'
-               f'<mxGeometry relative="1" as="geometry"><mxPoint x="{x}" y="{y + 119}" as="sourcePoint"/>'
-               f'<mxPoint x="{x + 26}" y="{y + 119}" as="targetPoint"/></mxGeometry></mxCell>')
+                   f'<mxGeometry x="{a}" y="{b:.0f}" width="{w}" height="{h}" as="geometry"/></mxCell>')
     return out
 
 def to_drawio(m):
@@ -1004,7 +1018,14 @@ def to_drawio(m):
         flows = pin_copies(m, d) if d.get("positions") else split_heavy(m, d)
         pos = layout(m, d, flows)
         copies = any("#" in x for x in pos)
-        cells = ['<mxCell id="0"/>', '<mxCell id="1" parent="0"/>',
+        meta = []
+        if di == 0:                                   # hidden: dictionary, stories, rules, system name (lossless import)
+            keep = {k: m[k] for k in ("system", "dictionary", "stories", "rules", "profile", "physical") if m.get(k)}
+            keep["lang"], keep["levels"], keep["notation"] = m.get("lang", "pt"), m.get("levels", "context-is-0"), m.get("notation", "yourdon")
+            meta = [f'<mxCell id="dfd_meta" value="{xesc(json.dumps(keep, ensure_ascii=False), {chr(34): "&quot;"})}" '
+                    'style="dfdMeta=1;text;html=0;" vertex="1" parent="1" visible="0">'
+                    '<mxGeometry x="0" y="0" width="10" height="10" as="geometry"/></mxCell>']
+        cells = ['<mxCell id="0"/>', '<mxCell id="1" parent="0"/>', *meta,
                  f'<mxCell id="t" value="{xesc(title, {chr(34): "&quot;"})}" style="{TITLE}" vertex="1" parent="1">'
                  f'<mxGeometry x="40" y="20" width="600" height="30" as="geometry"/></mxCell>']
         def cid(x): return "n_" + re.sub(r"\W", "_", x)
@@ -1058,7 +1079,10 @@ def to_drawio(m):
         if pos and m.get("legend", True):                  # key + version line (C4 / Azure diagram guidance)
             right = max(b_[0] + b_[2] for b_ in pos.values())
             bottom = max(b_[1] + b_[3] for b_ in pos.values())
-            cells += legend_cells(m, round(right + 60), 90, copies, notation)
+            kinds_ = {kind(m, d, base(x)) for x in pos}
+            zones_ = any(zone_of(m, x) for x in pos) and bool(m.get("boundaries"))
+            crossing_ = any(crosses(m, f) for f in d["flows"])
+            cells += legend_cells(m, round(right + 60), 90, copies, notation, kinds_, zones_, crossing_)
             stamp = m.get("version") or ""
             foot = " · ".join(x for x in (m.get("system", ""), title, stamp) if x)
             cells.append(f'<mxCell id="foot" value="{xesc(foot)}" style="dfdLegend=1;text;html=1;align=left;fontSize=10;fontColor=#777777;" '
@@ -1314,6 +1338,7 @@ def import_drawio(paths):
          "entities": {}, "stores": {}, "dictionary": {}, "diagrams": []}
     ent_by_name, store_by_name = {}, {}
     gane_votes = 0
+    meta_found = {}
     pages = []
     for p in paths:
         for name, gm in read_pages(p):
@@ -1328,6 +1353,10 @@ def import_drawio(paths):
         verts, texts, edges, elabels = {}, {}, {}, {}
         for cid, c in cells.items():
             if "dfdLegend=1" in (c.get("style") or ""): continue      # key/footer written by this script
+            if "dfdMeta=1" in (c.get("style") or ""):
+                try: meta_found.update(json.loads(c.get("value", "")))
+                except ValueError: pass
+                continue
             val = strip_html(c.get("value", ""))
             if c.get("edge") == "1":
                 edges[cid] = c
@@ -1525,6 +1554,7 @@ def import_drawio(paths):
     else:
         m["levels"] = "context-is-0" if m["lang"] == "pt" else "context-then-0"
     if gane_votes > 0: m["notation"] = "gane-sarson"
+    m.update({k: v for k, v in meta_found.items() if v})   # written by dfd.py: exact values beat detection
     return m, notes
 
 
@@ -1877,6 +1907,52 @@ def diff_models(a, b):
             "flows_only_in_first": sorted(fa - fb), "flows_only_in_second": sorted(fb - fa),
             "flow_recall": round(len(fa & fb) / len(fa), 2) if fa else 1.0}
 
+def grade(paths, rules=None, reference=None, top=3):
+    """Teacher mode: check many submissions (.drawio or .json) with the same house rules.
+    Returns (per-student reports, class summary) as Markdown strings."""
+    import os
+    from collections import Counter
+    ref = apply_rules(load(reference), rules) if reference else None
+    per, hist, rows, example = {}, Counter(), [], {}
+    for pth in paths:
+        name = os.path.splitext(os.path.basename(pth))[0]
+        notes = []
+        try:
+            if pth.endswith(".json"): m = load(pth)
+            else:
+                m, notes = import_drawio([pth])
+                for d in m["diagrams"]: d.pop("page", None)
+            apply_rules(m, rules)
+            iss = check(m)
+        except SystemExit as e:
+            per[name] = f"# {name}\n\nCould not read the file: {e}\n"; rows.append((name, "-", "-", "-", "unreadable")); continue
+        codes_ = Counter(i["code"] for i in iss if i["severity"] != "info")
+        hist.update(set(codes_))
+        for i in iss: example.setdefault(i["code"], i["message"])
+        n_err = sum(1 for i in iss if i["severity"] == "error"); n_warn = sum(1 for i in iss if i["severity"] == "warn")
+        recall = ""
+        if ref:
+            r = diff_models(ref, m); recall = f"{r['flow_recall']:.0%}"
+        lines = [f"# {name}", "", f"{n_err} errors, {n_warn} warnings, {len(notes)} drawing notes"
+                 + (f", flows matching the reference: {recall}" if ref else ""), ""]
+        main = [i for i in iss if i["severity"] in ("error", "warn")][:top]
+        if main:
+            lines += ["## Most important", ""] + [f"- **{i['code']}** ({i['diagram']}): {i['message']}" for i in main] + [""]
+        rest = [i for i in iss if i not in main and i["severity"] != "info"]
+        if rest: lines += ["## Also", ""] + [f"- {i['code']} ({i['diagram']}): {i['message']}" for i in rest] + [""]
+        if notes: lines += ["## Drawing", ""] + [f"- {n}" for n in notes] + [""]
+        if ref:
+            r = diff_models(ref, m)
+            if r["flows_only_in_first"]:
+                lines += ["## Flows of the reference not found (by name)", ""] + [f"- {a} -> {b}: '{c}'" for a, b, c in r["flows_only_in_first"]] + [""]
+        per[name] = "\n".join(lines)
+        rows.append((name, n_err, n_warn, len(notes), recall))
+    summ = ["# Class summary", "", "| Student | Errors | Warnings | Drawing notes | Reference flows |", "|---|---|---|---|---|"]
+    summ += [f"| {a} | {b} | {c} | {d} | {e} |" for a, b, c, d, e in rows]
+    summ += ["", "## Most common problems (number of students)", "", "| Code | Students | Meaning |", "|---|---|---|"]
+    summ += [f"| {c} | {n} | e.g. {example[c][:110]} |" for c, n in hist.most_common()]
+    return per, "\n".join(summ) + "\n"
+
 # ----------------------------------------------------------------- cli
 
 def main():
@@ -1902,6 +1978,8 @@ def main():
     df = sub.add_parser("diff"); df.add_argument("first"); df.add_argument("second")
     df.add_argument("--diagram", type=int, help="compare only this page of JSON models (round-trip of one picture)")
     sy = sub.add_parser("sync"); sy.add_argument("model"); sy.add_argument("drawio"); sy.add_argument("--write", action="store_true")
+    gr = sub.add_parser("grade"); gr.add_argument("files", nargs="+"); gr.add_argument("-o", "--out", required=True, help="output folder")
+    gr.add_argument("--rules"); gr.add_argument("--reference", help="the teacher's own model (JSON), compared by names")
     im = sub.add_parser("import"); im.add_argument("files", nargs="+"); im.add_argument("-o", "--out")
     im.add_argument("--check", action="store_true")
     im.add_argument("--lang", choices=["pt", "en", "ru"], help="override the detected label language")
@@ -1934,6 +2012,15 @@ def main():
             print()
             for d in m["diagrams"]: d.pop("page", None)
             iss = check(m); print_report(m, iss)
+        return
+    if a.cmd == "grade":
+        import os
+        per, summ = grade(a.files, a.rules, a.reference)
+        os.makedirs(a.out, exist_ok=True)
+        for n_, txt in per.items():
+            with open(os.path.join(a.out, n_ + ".md"), "w", encoding="utf-8") as f: f.write(txt)
+        with open(os.path.join(a.out, "_class.md"), "w", encoding="utf-8") as f: f.write(summ)
+        print(summ); print(f"per-student reports in {a.out}/")
         return
     if a.cmd == "sync":
         raw = json.load(open(a.model, encoding="utf-8"))
