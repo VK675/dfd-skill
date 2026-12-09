@@ -247,6 +247,41 @@ class Mutations(unittest.TestCase):
         with self.assertRaises(SystemExit):
             dfd.load(os.path.join(MUT, "19_dup_entity_id_jsonkey.json"))
 
+class RoundTrip(unittest.TestCase):
+    def test_engineer_drawio_round_trip_keeps_zones_tags_ids(self):
+        with tempfile.TemporaryDirectory() as t:
+            src = dfd.load(os.path.join(EX, "webshop.json"))
+            path = os.path.join(t, "w.drawio")
+            open(path, "w", encoding="utf-8").write(dfd.to_drawio(src))
+            m, notes = dfd.import_drawio([path])
+            self.assertEqual(m["lang"], "en"); self.assertEqual(m["notation"], "gane-sarson")
+            self.assertEqual({b["name"] for b in m["boundaries"]}, {b["name"] for b in src["boundaries"]})
+            self.assertIn("CUS", m["entities"])
+            login = next(f for f in m["diagrams"][0]["flows"] if f["name"] == "Login")
+            self.assertEqual(login.get("protocol"), "HTTPS")
+            m["dictionary"] = src["dictionary"]
+            self.assertEqual([c for c in codes(m) if c[0] == "error"], [])
+            self.assertEqual(dfd.diff_models(src, m)["flow_recall"], 1.0)
+
+    def test_sync_reads_moved_shape(self):
+        with tempfile.TemporaryDirectory() as t:
+            raw = json.load(open(os.path.join(EX, "webshop.json"), encoding="utf-8"))
+            path = os.path.join(t, "w.drawio")
+            xml = dfd.to_drawio(dfd.load(os.path.join(EX, "webshop.json")))
+            import re as _re
+            xml = _re.sub(r'(dfdId=WH;" vertex="1" parent="1"><mxGeometry x=")\d+', r"\g<1>1500", xml)
+            open(path, "w", encoding="utf-8").write(xml)
+            pos, _ = dfd.sync_positions(raw, path)
+            self.assertEqual(pos[1]["WH"][0], 1500)
+
+    def test_import_detects_russian(self):
+        with tempfile.TemporaryDirectory() as t:
+            path = os.path.join(t, "c.drawio")
+            open(path, "w", encoding="utf-8").write(dfd.to_drawio(dfd.load(os.path.join(FIX, "clinic_dense.json"))))
+            m, _ = dfd.import_drawio([path])
+            self.assertEqual(m["lang"], "ru")
+            self.assertNotIn(("info", "N01"), codes(m))
+
 class Outputs(unittest.TestCase):
     def test_cli_outputs(self):
         with tempfile.TemporaryDirectory() as t:

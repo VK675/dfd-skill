@@ -17,6 +17,7 @@
   python3 dfd.py diff    a.json b.json|reading.txt [--diagram N]
                                                       compare by names: versions, or a reader's transcription
                                                       ('from | to | label' lines) of one page (round-trip test)
+  python3 dfd.py sync    model.json edited.drawio [--write]   take shapes moved in draw.io back into "positions"
   python3 dfd.py import  a.drawio [b.drawio ...] [-o model.json] [--check]
                                                       read an existing draw.io DFD into a model
 
@@ -694,6 +695,18 @@ def flow_tags(f):
     if f.get("encrypted") is False: tags.append("plaintext")
     return tags
 
+FLOW_ATTRS = (("data", "dfdData"), ("protocol", "dfdProtocol"), ("auth", "dfdAuth"))
+
+def flow_attr_style(f):
+    out = "".join(f"{k}={urllib.parse.quote(str(f[a]), safe='')};" for a, k in FLOW_ATTRS if f.get(a))
+    if f.get("encrypted") is False: out += "dfdEnc=0;"
+    elif f.get("encrypted") is True: out += "dfdEnc=1;"
+    return out
+
+def style_val(st, key):
+    mm = re.search(r"(?:^|;)" + key + r"=([^;]*)", st or "")
+    return urllib.parse.unquote(mm.group(1)) if mm else None
+
 def flow_text(f, sep="\n"):
     t = flow_tags(f)
     return (f.get("name", "") + (sep + "[" + " · ".join(t) + "]" if t else "")).strip()
@@ -939,7 +952,7 @@ def to_drawio(m):
             x2 = max(b[0] + b[2] for b in boxes) + 30; y2 = max(b[1] + b[3] for b in boxes) + 25
             intruders += sum(1 for y, (qx, qy, qw, qh) in pos.items() if zone_of(m, y) != bd.get("name")
                              and qx < x2 and qx + qw > x1 and qy < y2 and qy + qh > y1)
-            cells.append(f'<mxCell id="tb{bi}" value="{xesc(bd.get("name", "trust boundary"))}" style="{BOUNDARY}" vertex="1" parent="1">'
+            cells.append(f'<mxCell id="tb{bi}" value="{xesc(bd.get("name", "trust boundary"))}" style="{BOUNDARY}dfdZone=1;" vertex="1" parent="1">'
                          f'<mxGeometry x="{x1:.0f}" y="{y1:.0f}" width="{x2-x1:.0f}" height="{y2-y1:.0f}" as="geometry"/></mxCell>')
         for x, (px, py, w, h) in pos.items():
             k = kind(m, d, base(x)); dup = x != base(x) or any(y.startswith(x + "#") for y in pos)
@@ -959,6 +972,7 @@ def to_drawio(m):
                 st = notation["store"]
             else:
                 val, st = html.escape(label(m, x)), OFFPAGE
+            st = st + f"dfdId={urllib.parse.quote(x0, safe='')};"                   # lets import / sync keep ids (round trip)
             cells.append(f'<mxCell id="{cid(x0)}" value="{xesc(val, {chr(34): "&quot;"})}" style="{st}" vertex="1" parent="1">'
                          f'<mxGeometry x="{px:.0f}" y="{py:.0f}" width="{w}" height="{h}" as="geometry"/></mxCell>')
         if True:                                        # every page: exact ports + placed labels
@@ -971,7 +985,7 @@ def to_drawio(m):
                 pa, pb = pos[a], pos[b]
                 port_style = (f"exitX={(x0 - pa[0]) / pa[2]:.3f};exitY={(y0 - pa[1]) / pa[3]:.3f};exitDx=0;exitDy=0;exitPerimeter=0;"
                               f"entryX={(x1 - pb[0]) / pb[2]:.3f};entryY={(y1 - pb[1]) / pb[3]:.3f};entryDx=0;entryDy=0;entryPerimeter=0;")
-                st_e = EDGE + port_style + ("strokeColor=#b85450;" if crosses(m, f) else "")
+                st_e = EDGE + port_style + ("strokeColor=#b85450;" if crosses(m, f) else "") + flow_attr_style(f)
                 lab = e["lab"]
                 val = xesc(e["text"], {chr(34): "&quot;"}).replace("\n", "&#10;")
                 cells.append(f'<mxCell id="e{ei}" value="{val}" style="{st_e}" edge="1" parent="1" source="{cid(a)}" target="{cid(b)}">'
@@ -1138,6 +1152,8 @@ def read_pages(path):
 
 def classify(style, value):
     s = style or ""
+    if s == "group" or s.startswith("group;"): return "group"
+    if "dfdZone=1" in s: return "zone"
     if s.startswith("edgeLabel"): return "edgelabel"
     if s.startswith("text;") or "strokeColor=none" in s and "fillColor=none" in s: return "text"
     if any(k in s for k in ("partialRectangle", "datastore", "dataStorage", "cylinder", "shape=table", "internalStorage")):
@@ -1150,11 +1166,31 @@ def classify(style, value):
 
 PID = re.compile(r"^\s*P?(\d+(?:\.\d+)*)\.?\s*[-:–]?\s*(.*)$", re.S)
 
+def sync_positions(m_raw, path):
+    """Own method: the user may drag shapes in draw.io; read their new places back into the model's "positions"
+    (cells written by dfd.py carry dfdId). Returns {diagram index: positions} and notes on what could not be matched."""
+    out, notes = {}, []
+    pages = read_pages(path)
+    if len(pages) != len(m_raw["diagrams"]):
+        notes.append(f"the file has {len(pages)} pages, the model {len(m_raw['diagrams'])} diagrams: matched in order")
+    for di, (name, gm) in enumerate(pages[:len(m_raw["diagrams"])]):
+        pos = {}
+        for c in gm.iter("mxCell"):
+            x = style_val(c.get("style"), "dfdId")
+            g = c.find("mxGeometry")
+            if x and g is not None and c.get("vertex") == "1":
+                pos[x] = [round(float(g.get("x", 0))), round(float(g.get("y", 0)))]
+        if not pos:
+            notes.append(f"page '{name}': no shapes written by dfd.py (no dfdId): use import instead"); continue
+        out[di] = pos
+    return out, notes
+
 def import_drawio(paths):
     notes = []
     m = {"system": "", "lang": "pt", "levels": "context-is-0", "notation": "yourdon",
          "entities": {}, "stores": {}, "dictionary": {}, "diagrams": []}
     ent_by_name, store_by_name = {}, {}
+    gane_votes = 0
     pages = []
     for p in paths:
         for name, gm in read_pages(p):
@@ -1178,8 +1214,33 @@ def import_drawio(paths):
                     elabels.setdefault(c.get("parent"), []).append(val)
                 elif k == "text":
                     if val: texts[cid] = val
+                elif k == "group":
+                    continue
                 else:
                     verts[cid] = (k, val)
+        # dashed, unfilled boxes that contain other shapes are trust zones (drawn by hand or by this script)
+        def inside(a_, b_):
+            ax, ay, aw, ah = geo.get(a_, (0, 0, 0, 0)); bx, by, bw, bh = geo.get(b_, (0, 0, 0, 0))
+            cx_, cy_ = ax + aw / 2, ay + ah / 2
+            return bx < cx_ < bx + bw and by < cy_ < by + bh and aw * ah < bw * bh
+        zones = {}
+        for cid, (k, v) in list(verts.items()):
+            st = cells[cid].get("style") or ""
+            if k == "zone" or ("dashed=1" in st and "fillColor=none" in st and k == "entity"
+                                and any(inside(o, cid) for o in verts if o != cid)):
+                zones[cid] = re.sub(r"\s+", " ", v).strip() or f"Zone {len(zones) + 1}"
+                del verts[cid]
+        # a rounded box with no number that touches a store is an (unnumbered) process, not an entity
+        nb = {}
+        for c in cells.values():
+            if c.get("edge") == "1":
+                nb.setdefault(c.get("source"), set()).add(c.get("target")); nb.setdefault(c.get("target"), set()).add(c.get("source"))
+        for cid, (k, v) in list(verts.items()):
+            if k == "entity" and "rounded=1" in (cells[cid].get("style") or "") and \
+                    any(verts.get(o, ("",))[0] == "store" for o in nb.get(cid, ())):
+                verts[cid] = ("process", v)
+                notes.append(f"{pname}: rounded box '{re.sub(chr(10), ' ', v)}' touches a data store, so it was read as a process "
+                             "without a number (an entity never touches a store): number it (1.0, 2.0...)")
         d = {"expands": None, "processes": {}, "flows": [], "page": pname}
         if not re.match(r"(?i)^(page|p[aá]gina)-?\s*\d+$", pname.split(":")[-1]): d["title"] = pname.split(":")[-1]
         idmap = {}
@@ -1190,6 +1251,8 @@ def import_drawio(paths):
                 notes.append(f"{pname}: '{v1}' is a flowchart symbol (diamond/hexagon). A DFD has no decisions - remove it")
                 continue
             if k == "process":
+                st_ = cells[cid].get("style") or ""
+                gane_votes += 1 if ("rounded=1" in st_ and "ellipse" not in st_) else (-1 if "ellipse" in st_ else 0)
                 mm = PID.match(v)
                 if mm and mm.group(2):
                     pid, nm = mm.group(1), re.sub(r"\s+", " ", mm.group(2)).strip()
@@ -1206,7 +1269,7 @@ def import_drawio(paths):
                 sid, nm = (mm.group(1).upper(), mm.group(2)) if mm else (None, v1)
                 key = norm(nm)
                 if key not in store_by_name:
-                    sid = sid or f"D{len(m['stores'])+1}"
+                    sid = sid or (style_val(cells[cid].get("style"), "dfdId") or "").split("#")[0] or f"D{len(m['stores'])+1}"
                     store_by_name[key] = sid; m["stores"][sid] = nm
                 idmap[cid] = store_by_name[key]
             else:
@@ -1215,7 +1278,8 @@ def import_drawio(paths):
                 if not key:
                     notes.append(f"{pname}: an empty box (no text) - ignored"); continue
                 if key not in ent_by_name:
-                    eid = "E" + str(len(m["entities"]) + 1)
+                    want = (style_val(cells[cid].get("style"), "dfdId") or "").split("#")[0]
+                    eid = want if want and want not in m["entities"] and want not in m["stores"] else "E" + str(len(m["entities"]) + 1)
                     ent_by_name[key] = eid; m["entities"][eid] = v1
                 idmap[cid] = ent_by_name[key]
         if len(d["processes"]) == 1 and pi == 0 and "0" not in d["processes"]:
@@ -1301,11 +1365,43 @@ def import_drawio(paths):
             if has_start and not has_end: a, b = b, a
             if not has_start and not has_end:
                 notes.append(f"{pname}: line without arrowhead '{name}' - a flow needs a direction")
-            d["flows"].append({"from": a, "to": b, "name": name})
+            fl_ = {"from": a, "to": b, "name": name}
+            mt = re.match(r"^(.*?)\s*\[([^\]]*)\]\s*$", name or "", re.S)     # 'Order\n[PII · HTTPS]' -> name + tags
+            if mt: fl_["name"] = re.sub(r"\s+", " ", mt.group(1)).strip()
+            for attr, key in FLOW_ATTRS:
+                v_ = style_val(st, key)
+                if v_: fl_[attr] = v_
+            if style_val(st, "dfdEnc") in ("0", "1"): fl_["encrypted"] = style_val(st, "dfdEnc") == "1"
+            if mt and not any(style_val(st, k) for _, k in FLOW_ATTRS):
+                tags = [t_.strip() for t_ in re.split(r"[·|,]", mt.group(2)) if t_.strip()]
+                if "plaintext" in tags: fl_["encrypted"] = False; tags.remove("plaintext")
+                for attr, t_ in zip(("data", "protocol", "auth"), tags): fl_[attr] = t_
+            d["flows"].append(fl_)
+        for zc, zn in zones.items():
+            mem = sorted({idmap[o] for o in idmap if inside(o, zc)})
+            if not mem: continue
+            bd = next((b_ for b_ in m.setdefault("boundaries", []) if b_["name"] == zn), None)
+            if bd is None: m["boundaries"].append({"name": zn, "members": mem})
+            else: bd["members"] = sorted(set(bd["members"]) | set(mem))
         for t, v in texts.items():
             if t not in used_texts and len(v) < 60 and not re.search(r"(?i)\b(dfd|diagrama|n[ií]vel|level|context|контекст|уровень)\b|^\*", v):
                 notes.append(f"{pname}: free text '{re.sub(chr(10), ' ', v)}' not attached to anything (title? legend? orphan label?)")
         m["diagrams"].append(d)
+    corpus = " ".join([*m["entities"].values(), *m["stores"].values(),
+                       *(v for d_ in m["diagrams"] for v in d_["processes"].values()),
+                       *(f_.get("name", "") for d_ in m["diagrams"] for f_ in d_["flows"]),
+                       *(d_.get("title", "") for d_ in m["diagrams"])])
+    if re.search(r"[а-яё]", corpus, re.I): m["lang"] = "ru"
+    elif re.search(r"[çãõáéíóúâêô]|\b(de|do|da|dos|das|para|n[íi]vel|diagrama)\b", corpus, re.I): m["lang"] = "pt"
+    else: m["lang"] = "en"
+    titles = [(d_["expands"], d_.get("title", "") + " " + d_.get("page", "")) for d_ in m["diagrams"]]
+    if any(e_ is None and re.search(r"(n[íi]vel|level|уровень)\s*0", t_, re.I) for e_, t_ in titles):
+        m["levels"] = "context-is-0"
+    elif any(e_ == "0" and re.search(r"(n[íi]vel|level|уровень|diagram)\s*0", t_, re.I) for e_, t_ in titles):
+        m["levels"] = "context-then-0"
+    else:
+        m["levels"] = "context-is-0" if m["lang"] == "pt" else "context-then-0"
+    if gane_votes > 0: m["notation"] = "gane-sarson"
     return m, notes
 
 
@@ -1681,11 +1777,16 @@ def main():
     so = sub.add_parser("stories"); so.add_argument("model")
     df = sub.add_parser("diff"); df.add_argument("first"); df.add_argument("second")
     df.add_argument("--diagram", type=int, help="compare only this page of JSON models (round-trip of one picture)")
+    sy = sub.add_parser("sync"); sy.add_argument("model"); sy.add_argument("drawio"); sy.add_argument("--write", action="store_true")
     im = sub.add_parser("import"); im.add_argument("files", nargs="+"); im.add_argument("-o", "--out")
     im.add_argument("--check", action="store_true")
+    im.add_argument("--lang", choices=["pt", "en", "ru"], help="override the detected label language")
+    im.add_argument("--levels", choices=["context-is-0", "context-then-0"], help="override the detected level naming")
     a = ap.parse_args()
     if a.cmd == "import":
         m, notes = import_drawio(a.files)
+        if a.lang: m["lang"] = a.lang
+        if a.levels: m["levels"] = a.levels
         if a.out:
             with open(a.out, "w", encoding="utf-8") as f: json.dump(m, f, ensure_ascii=False, indent=2)
             print(f"model written to {a.out}")
@@ -1706,6 +1807,23 @@ def main():
             print()
             for d in m["diagrams"]: d.pop("page", None)
             iss = check(m); print_report(m, iss)
+        return
+    if a.cmd == "sync":
+        raw = json.load(open(a.model, encoding="utf-8"))
+        pos, notes = sync_positions(raw, a.drawio)
+        for di, p_ in pos.items(): raw["diagrams"][di]["positions"] = p_
+        for n_ in notes: print("note: " + n_)
+        print(f"positions read for {len(pos)} page(s)")
+        mi, _ = import_drawio([a.drawio])
+        r = diff_models(load(a.model), mi)
+        if r["flows_only_in_first"] or r["flows_only_in_second"]:
+            print("the drawing also differs in content (apply these to the model by hand, then re-run check):")
+            for k in ("flows_only_in_first", "flows_only_in_second"):
+                for x in r[k]: print(f"  {'only in model  ' if k.endswith('first') else 'only in drawing'}: {x[0]} -> {x[1]}  '{x[2]}'")
+        if a.write:
+            with open(a.model, "w", encoding="utf-8") as f: json.dump(raw, f, ensure_ascii=False, indent=2)
+            print(f"positions written into {a.model}")
+        else: print("(dry run: add --write to save)")
         return
     if a.cmd == "diff":
         def ld(path, di):
