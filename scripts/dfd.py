@@ -70,8 +70,30 @@ def diagram_title(model, d):
         title += " - " + t["of"].format(p=disp_pid(d["expands"]))
     return title
 
+NUMBERING = {"style": "1.0"}        # set from house rules: "1.0" (default), "1" or "P1"
+
 def disp_pid(pid):
-    return pid + ".0" if pid and pid.isdigit() and pid != "0" else pid
+    if not pid or not re.fullmatch(r"\d+(\.\d+)*", pid) or pid == "0": return pid
+    st = NUMBERING["style"]
+    if st == "1": return pid
+    if st == "P1": return "P" + pid
+    return pid + ".0" if "." not in pid else pid
+
+RULE_DEFAULTS = {"stores_on_context": False, "name_store_flows": False, "numbering": "1.0", "max_processes": 9,
+                 "verbs_required": True, "severity": {}}
+
+def apply_rules(m, path=None):
+    """House rules of a course or team (references/house-rules.md): from the model's "rules" and/or a rules file.
+    The file wins; lang/levels/notation in the file fill the model's when it has none."""
+    r = dict(RULE_DEFAULTS); r.update(m.get("rules") or {})
+    if path:
+        with open(path, encoding="utf-8") as f: extra = json.load(f)
+        for k in ("lang", "levels", "notation"):
+            if k in extra and not m.get("_explicit_" + k): m[k] = extra.pop(k)
+        r.update(extra)
+    m["rules"] = r
+    NUMBERING["style"] = r["numbering"]
+    return m
 
 # ----------------------------------------------------------------- model
 
@@ -92,6 +114,8 @@ def load(path):
     except json.JSONDecodeError as e:
         hint = " (JSON has no // comments: remove them)" if "//" in (e.doc.splitlines()[e.lineno - 1] if e.lineno <= len(e.doc.splitlines()) else "") else ""
         raise SystemExit(f"{path}: not valid JSON at line {e.lineno}, column {e.colno}: {e.msg}{hint}")
+    for k in ("lang", "levels", "notation"):
+        if k in m: m["_explicit_" + k] = True
     m.setdefault("entities", {}); m.setdefault("stores", {})
     m.setdefault("dictionary", {}); m.setdefault("diagrams", [])
     for d in m["diagrams"]:
@@ -236,6 +260,7 @@ def field_ledger(m, d, mentioned):
 
 def check(m):
     issues = []
+    R = dict(RULE_DEFAULTS); R.update(m.get("rules") or {})
     lang = m.get("lang", "pt")
     def add(sev, code, where, msg):
         issues.append({"severity": sev, "code": code, "diagram": where, "message": msg})
@@ -258,7 +283,7 @@ def check(m):
             if d["expands"] not in all_proc or d["expands"] in procs:
                 add("error", "S03", W, f"expands process '{d['expands']}' that no other diagram shows")
             n = len(procs)
-            if n > 9: add("warn", "R11", W, f"{n} processes on one diagram (7±2 is the readable limit): group some, push detail down a level")
+            if n > R["max_processes"]: add("warn", "R11", W, f"{n} processes on one diagram (7±2 is the readable limit): group some, push detail down a level")
             if n == 1: add("warn", "R11", W, "a decomposition into one process is not a decomposition")
             for p in procs:
                 parent = d["expands"]
@@ -277,7 +302,7 @@ def check(m):
                     + {"pt": "(ex.: 'Registar encomenda', 'Sistema de Gestão de Encomendas')", "ru": "(например: 'Оформить заказ')"}.get(lang, "(e.g. 'Register order', 'Order Handling System')"))
             if norm(nm) in names: add("warn", "N03", W, f"two processes share the name '{nm}'")
             names[norm(nm)] = p
-            if d["expands"] is not None and not flat(m) and not looks_like_verb(nm, lang):
+            if d["expands"] is not None and not flat(m) and R["verbs_required"] and not looks_like_verb(nm, lang):
                 add("info", "N01", W, f"process {disp_pid(p)} '{nm}': name should start with a verb (Registar, Emitir... / Register, Issue...)")
         ins = {p: 0 for p in procs}; outs = {p: 0 for p in procs}
         seen_pairs = set()
@@ -303,7 +328,7 @@ def check(m):
             if nm and CONTROL.search(" " + norm(nm) + " "):
                 add("warn", "N10", W, f"flow '{nm}' looks like control flow (retry, if, loop, next step): a DFD has no order or decisions; "
                     "show the data, put the rule in the process's minispec")
-            if "store" in (ka, kb) and d["expands"] is None and not flat(m):
+            if "store" in (ka, kb) and d["expands"] is None and not flat(m) and not R["stores_on_context"]:
                 add("error", "R10", W, f"data store '{label(m, a if ka == 'store' else b)}' on the context diagram: stores appear from the first decomposition down")
             pair = {ka, kb}
             if pair == {"entity"}:
@@ -315,7 +340,7 @@ def check(m):
             elif ka == "offpage" and kb == "offpage":
                 add("error", "S02", W, f"flow '{nm}' joins two processes that are not on this diagram")
             if not nm:
-                if "store" in pair:
+                if "store" in pair and not R["name_store_flows"]:
                     add("info", "R04", W, f"unnamed flow {label(m,a)} -> {label(m,b)}: fine only if it moves the whole record of the store")
                 else:
                     add("error", "R04", W, f"flow {label(m,a)} -> {label(m,b)} has no name: every flow is named after the data it carries")
@@ -496,6 +521,8 @@ def check(m):
                 if norm(cn) not in pcomps and not all(norm(b) in pcomps for b in split_bundle(cn)):
                     add("error", "B03", W, f"unbalanced: flow '{cn}' ({label(m,x)}) matches none of the parent's flows with {label(m,x)} "
                         f"('{' / '.join(parent_ext[(x, dr)])}'): add it to the parent, or define it as part of one of them in the dictionary")
+    sev = R.get("severity") or {}
+    issues = [dict(i, severity=sev.get(i["code"], i["severity"])) for i in issues if sev.get(i["code"]) != "off"]
     order = {"error": 0, "warn": 1, "info": 2}
     issues.sort(key=lambda i: order[i["severity"]])
     return issues
@@ -1879,11 +1906,14 @@ def main():
     im.add_argument("--check", action="store_true")
     im.add_argument("--lang", choices=["pt", "en", "ru"], help="override the detected label language")
     im.add_argument("--levels", choices=["context-is-0", "context-then-0"], help="override the detected level naming")
+    for sp in (c, g, mm, tb, sr, mt, li, im):
+        sp.add_argument("--rules", help="house rules of the course/team (JSON), see references/house-rules.md")
     a = ap.parse_args()
     if a.cmd == "import":
         m, notes = import_drawio(a.files)
         if a.lang: m["lang"] = a.lang
         if a.levels: m["levels"] = a.levels
+        apply_rules(m, a.rules)
         if a.out:
             with open(a.out, "w", encoding="utf-8") as f: json.dump(m, f, ensure_ascii=False, indent=2)
             print(f"model written to {a.out}")
@@ -1937,7 +1967,7 @@ def main():
                 for x in v: print("  " + (" -> ".join(x[:2]) + f"  '{x[2]}'" if isinstance(x, tuple) else x))
             else: print(f"{k}: {v}")
         return
-    m = load(a.model)
+    m = apply_rules(load(a.model), getattr(a, "rules", None))
     if a.cmd == "lineage":
         start, res = lineage(m, a.flow, a.field)
         print(f"Where the data in '{a.flow}' ({label(m, start['from'])} -> {label(m, start['to'])}) comes from:")

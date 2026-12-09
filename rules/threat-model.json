@@ -1,0 +1,5 @@
+{
+  "verbs_required": false,
+  "numbering": "1",
+  "severity": {"T01": "off", "D00": "off", "G01": "off"}
+}

@@ -301,6 +301,30 @@ class Engineer(unittest.TestCase):
         self.assertIn("I: readable in transit (plaintext)", txt)
         self.assertEqual(txt.count("Registration [PII"), 1)          # parent and child flow not both listed
 
+class HouseRules(unittest.TestCase):
+    def tearDown(self):
+        dfd.NUMBERING["style"] = "1.0"
+
+    def test_rules_turn_codes_off_and_change_numbering(self):
+        m = dfd.load(os.path.join(MUT, "10_context_with_store.json"))
+        self.assertIn(("error", "R10"), codes(m))
+        m["rules"] = {"stores_on_context": True, "severity": {"N01": "off"}}
+        self.assertNotIn(("error", "R10"), codes(m))
+        dfd.apply_rules(m)
+        dfd.NUMBERING["style"] = "P1"
+        self.assertEqual(dfd.disp_pid("2"), "P2")
+
+    def test_name_store_flows_makes_unnamed_store_flow_an_error(self):
+        m = base_model()
+        m["diagrams"][1]["flows"].append({"from": "6", "to": "D4", "name": ""})
+        self.assertNotIn(("error", "R04"), codes(m))
+        m["rules"] = {"name_store_flows": True}
+        self.assertIn(("error", "R04"), codes(m))
+
+    def test_shipped_rule_files_load(self):
+        for f in os.listdir(os.path.join(ROOT, "rules")):
+            dfd.apply_rules(base_model(), os.path.join(ROOT, "rules", f))
+
 class Outputs(unittest.TestCase):
     def test_cli_outputs(self):
         with tempfile.TemporaryDirectory() as t:

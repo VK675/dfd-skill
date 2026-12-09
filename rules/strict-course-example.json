@@ -1,0 +1,8 @@
+{
+  "lang": "pt",
+  "levels": "context-is-0",
+  "notation": "yourdon",
+  "name_store_flows": true,
+  "max_processes": 7,
+  "severity": {"N01": "warn", "D01": "warn", "N09": "warn"}
+}

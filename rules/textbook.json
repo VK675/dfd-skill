@@ -1,0 +1,8 @@
+{
+  "stores_on_context": false,
+  "name_store_flows": false,
+  "numbering": "1.0",
+  "max_processes": 9,
+  "verbs_required": true,
+  "severity": {}
+}
