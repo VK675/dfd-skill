@@ -12,6 +12,9 @@
   python3 dfd.py layout  model.json [--diagram N] [--write]
                                                       best layout per page: many arrange runs in parallel,
                                                       judged by the real metrics (the default way to lay out)
+  python3 dfd.py lineage model.json "Flow name" [--field F]   where each field of an output comes from
+  python3 dfd.py stories model.json                   replay the model's "stories" (real cases) through the flows
+  python3 dfd.py diff    a.json b.json                compare two models by names (versions, round-trip test)
   python3 dfd.py import  a.drawio [b.drawio ...] [-o model.json] [--check]
                                                       read an existing draw.io DFD into a model
 
@@ -1438,6 +1441,126 @@ def auto_layout(m, di, tries=4, iters=15000, workers=None, log=print):
     log(f"  {len(jobs) + 1} candidates; kept {best[3]}: {json.dumps(best[2])}")
     return best[1], best[2]
 
+# ----------------------------------------------------------------- own methods: lineage, stories, diff
+
+def flatten(m):
+    """The model as one graph of leaf processes: every flow from the deepest diagram that shows it.
+    A flow whose process end is decomposed elsewhere is replaced by the child's flows."""
+    expanded = {d["expands"] for d in m["diagrams"] if d["expands"] is not None}
+    out, seen = [], set()
+    for d in m["diagrams"]:
+        for f in d["flows"]:
+            if f["from"] in expanded or f["to"] in expanded: continue
+            key = (f["from"], f["to"], norm(f.get("name", "")))
+            if key in seen: continue
+            seen.add(key); out.append(dict(f, _d=d))
+    return out
+
+def flow_data(m, f):
+    """Name of the data a flow carries (an unnamed store flow carries the store's record)."""
+    if f.get("name"): return f["name"]
+    for x in (f["from"], f["to"]):
+        if x in m["stores"]: return m["stores"][x]
+    return ""
+
+def kind_any(m, x):
+    if x in m["entities"]: return "entity"
+    if x in m["stores"]: return "store"
+    return "process"
+
+def lineage(m, target, field=None, max_chains=6):
+    """Own method: trace every elementary field of an output back to where it enters the system
+    (an external entity), through processes and stores. Fields that come from nowhere are grey holes."""
+    flows = flatten(m)
+    mentioned = set()
+    for v in m["dictionary"].values():
+        mentioned |= {norm(re.sub(r"^\d*\s*", "", x).strip()) for x in re.split(r"[+|\[\]{}()=]", re.sub(r"\*[^*]*\*", "", v)) if x.strip()}
+    starts = [f for f in flows if norm(f.get("name", "")) == norm(target)]
+    if not starts: raise SystemExit(f"no flow named '{target}' (names: {', '.join(sorted({f['name'] for f in flows if f.get('name')}))})")
+    start = starts[0]
+    fields = [norm(field)] if field else sorted(field_leaves(m, flow_data(m, start)))
+    def carries(f, fld):
+        n = flow_data(m, f)
+        if not n: return "?"
+        if fld in field_leaves(m, n): return "yes"
+        return "?" if not known_data(m, n, mentioned) else "no"
+    def lab(x): return label(m, x)
+    result = {}
+    for fld in fields:
+        chains = []
+        def walk(f, path, seen, sure):
+            if len(chains) >= max_chains * 3: return
+            src = f["from"]; step = f"{lab(src)} --{flow_data(m, f) or '(record)'}--> "
+            path = [step] + path
+            k = kind_any(m, src)
+            if k == "entity":
+                chains.append((0, "".join(path) + f"  [enters from {lab(src)}]")); return
+            if src in seen:
+                chains.append((2, "".join(path) + "  [loop]")); return
+            seen = seen | {src}
+            feeders = [g for g in flows if g["to"] == src]
+            yes = [g for g in feeders if carries(g, fld) == "yes"]
+            if not yes and k == "process" and is_derived(m, fld):          # made here: no input brings it
+                chains.append((0, "".join(path) + f"  [calculated in {lab(src)}]")); return
+            hits = yes or [g for g in feeders if carries(g, fld) == "?"]
+            if not hits:
+                why = "no process writes it" if k == "store" else "no input carries it"
+                if sure: chains.append((1, "".join(path) + f"  [GREY HOLE at {lab(src)}: {why}]"))
+                else: chains.append((3, "".join(path) + f"  [dead end at {lab(src)}: the dictionary does not say what the flows carry]"))
+                return
+            for g in hits: walk(g, path, seen, bool(yes))
+        walk(start, [lab(start["to"])], frozenset(), True)
+        good = [c for c in chains if c[0] <= 1]
+        chains = [c for _, c in sorted(good or chains)][:max_chains]
+        result[fld] = chains
+    return start, result
+
+def check_stories(m):
+    """Own method 'story replay': each story is the list of flow names one real case travels through.
+    Consecutive flows must meet at a process, or rest in a store and continue (write then read)."""
+    flows = flatten(m)
+    by_name = {}
+    for f in flows: by_name.setdefault(norm(f.get("name", "")), []).append(f)
+    report, used = [], set()
+    for st in m.get("stories", []):
+        names = st.get("flows", [])
+        problems = []
+        for n in names:
+            if norm(n) not in by_name: problems.append(f"'{n}' is not a flow in the model")
+        if not problems:
+            for a_, b_ in zip(names, names[1:]):
+                A, B = by_name[norm(a_)], by_name[norm(b_)]
+                if not any(fa["to"] == fb["from"] for fa in A for fb in B):
+                    ends = ", ".join(sorted({label(m, fa["to"]) for fa in A}))
+                    starts = ", ".join(sorted({label(m, fb["from"]) for fb in B}))
+                    problems.append(f"break between '{a_}' (ends at {ends}) and '{b_}' (starts at {starts})")
+        for n in names: used.add(norm(n))
+        report.append((st.get("name", "?"), problems))
+    touched = {x for f in flows if norm(f.get("name", "")) in used for x in (f["from"], f["to"])
+               if kind_any(m, x) == "process"}
+    leaf = {x for f in flows for x in (f["from"], f["to"]) if kind_any(m, x) == "process"}
+    unused = sorted(label(m, p) for p in leaf - touched)
+    return report, unused
+
+def diff_models(a, b):
+    """Compare two models by names (ids may differ): versions, or a reader's transcription of a picture
+    against the source model (round-trip test)."""
+    def side(m):
+        procs = {}
+        for d in m["diagrams"]:
+            for p, nm in d["processes"].items(): procs[p] = nm
+        def nm(x):
+            if x in m["entities"]: return "E:" + norm(m["entities"][x])
+            if x in m["stores"]: return "S:" + norm(m["stores"][x])
+            return "P:" + norm(procs.get(x, x))
+        els = {nm(x) for x in list(m["entities"]) + list(m["stores"])} | {"P:" + norm(v) for v in procs.values()}
+        fl = {(nm(f["from"]), nm(f["to"]), norm(f.get("name", ""))) for d in m["diagrams"] for f in d["flows"]}
+        return els, fl
+    ea, fa = side(a); eb, fb = side(b)
+    return {"elements_only_in_first": sorted(ea - eb), "elements_only_in_second": sorted(eb - ea),
+            "flows_only_in_first": sorted(fa - fb), "flows_only_in_second": sorted(fb - fa),
+            "flow_recall": round(len(fa & fb) / len(fa), 2) if fa else 1.0}
+
 # ----------------------------------------------------------------- cli
 
 def main():
@@ -1457,6 +1580,9 @@ def main():
     lo.add_argument("--tries", type=int, default=4); lo.add_argument("--iters", type=int, default=15000)
     lo.add_argument("--all", action="store_true", help="also redo pages that already have positions")
     lo.add_argument("--write", action="store_true")
+    li = sub.add_parser("lineage"); li.add_argument("model"); li.add_argument("flow"); li.add_argument("--field")
+    so = sub.add_parser("stories"); so.add_argument("model")
+    df = sub.add_parser("diff"); df.add_argument("first"); df.add_argument("second")
     im = sub.add_parser("import"); im.add_argument("files", nargs="+"); im.add_argument("-o", "--out")
     im.add_argument("--check", action="store_true")
     a = ap.parse_args()
@@ -1483,7 +1609,30 @@ def main():
             for d in m["diagrams"]: d.pop("page", None)
             iss = check(m); print_report(m, iss)
         return
+    if a.cmd == "diff":
+        r = diff_models(load(a.first), load(a.second))
+        for k, v in r.items():
+            if isinstance(v, list):
+                print(f"{k} ({len(v)})")
+                for x in v: print("  " + (" -> ".join(x[:2]) + f"  '{x[2]}'" if isinstance(x, tuple) else x))
+            else: print(f"{k}: {v}")
+        return
     m = load(a.model)
+    if a.cmd == "lineage":
+        start, res = lineage(m, a.flow, a.field)
+        print(f"Where the data in '{a.flow}' ({label(m, start['from'])} -> {label(m, start['to'])}) comes from:")
+        for fld, chains in res.items():
+            print(f"\n  {fld}")
+            for c in chains: print("    " + c)
+        return
+    if a.cmd == "stories":
+        rep, unused = check_stories(m)
+        if not rep: print("no \"stories\" in the model (see references/approaches.md)"); return
+        for name, probs in rep:
+            print(f"{'OK  ' if not probs else 'FAIL'} {name}")
+            for p_ in probs: print("       " + p_)
+        if unused: print("\nprocesses no story passes through (add a story for their event, or ask why they exist):\n  " + "\n  ".join(unused))
+        sys.exit(1 if any(p for _, p in rep) else 0)
     if a.cmd == "check":
         iss = check(m)
         if a.json: print(json.dumps(iss, ensure_ascii=False, indent=2))

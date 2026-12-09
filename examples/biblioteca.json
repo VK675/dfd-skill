@@ -373,5 +373,31 @@
         ]
       }
     }
+  ],
+  "stories": [
+    {
+      "name": "Empréstimo normal: o leitor leva um livro",
+      "flows": [
+        "Cota do livro",
+        "Exemplar disponível",
+        "Comprovativo de empréstimo"
+      ]
+    },
+    {
+      "name": "Devolução com reserva em espera",
+      "flows": [
+        "Devolução",
+        "Exemplar disponível",
+        "Aviso de disponibilidade"
+      ]
+    },
+    {
+      "name": "Atraso (evento temporal, fim do dia)",
+      "flows": [
+        "Empréstimo",
+        "Empréstimos em curso",
+        "Aviso de atraso"
+      ]
+    }
   ]
 }

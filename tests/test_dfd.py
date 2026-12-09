@@ -177,6 +177,45 @@ class Layout(unittest.TestCase):
     def test_no_copies_on_context_diagram(self):
         self.assertEqual(dfd.copy_candidates(base_model(), 0), [{}])
 
+class OwnMethods(unittest.TestCase):
+    def test_field_ledger_finds_a_field_from_nowhere(self):
+        m = base_model()
+        m["dictionary"]["Comprovativo de empréstimo"] += " + Multa"
+        self.assertIn(("info", "G01"), codes(m))
+
+    def test_field_ledger_accepts_calculated_fields(self):
+        m = base_model()
+        m["dictionary"]["Comprovativo de empréstimo"] += " + Multa"
+        m["dictionary"]["Multa"] = "* calculado: dias de atraso x 0,10 *"
+        self.assertNotIn(("info", "G01"), codes(m))
+
+    def test_lineage_reaches_the_entity(self):
+        _, res = dfd.lineage(base_model(), "Comprovativo de empréstimo")
+        self.assertTrue(any("[enters from Bibliotecário]" in c for c in res[dfd.norm("Título")]))
+
+    def test_lineage_reports_grey_hole(self):
+        m = base_model(); m["dictionary"]["Exemplar disponível"] += " + Editora"
+        _, res = dfd.lineage(m, "Exemplar disponível", "Editora")
+        self.assertTrue(any("GREY HOLE" in c for c in res[dfd.norm("Editora")]))
+
+    def test_story_break_is_found(self):
+        m = base_model()
+        m["stories"] = [{"name": "bad", "flows": ["Devolução", "Comprovativo de empréstimo"]}]
+        rep, _ = dfd.check_stories(m)
+        self.assertTrue(rep[0][1] and "break" in rep[0][1][0])
+
+    def test_examples_stories_pass(self):
+        for name in ("biblioteca.json", "webshop.json"):
+            rep, _ = dfd.check_stories(dfd.load(os.path.join(EX, name)))
+            self.assertTrue(rep and all(not p for _, p in rep), name)
+
+    def test_diff_by_names(self):
+        a = base_model(); b = base_model()
+        b["diagrams"][1]["flows"] = [f for f in b["diagrams"][1]["flows"] if f["name"] != "Aviso de atraso"]
+        r = dfd.diff_models(a, b)
+        self.assertEqual(len(r["flows_only_in_first"]), 1)
+        self.assertLess(r["flow_recall"], 1)
+
 class Outputs(unittest.TestCase):
     def test_cli_outputs(self):
         with tempfile.TemporaryDirectory() as t:

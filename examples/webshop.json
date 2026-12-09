@@ -50,6 +50,7 @@
     "Registration": "Name + Email + Password + Address",
     "Session": "Customer id + Expiry",
     "Amount due": "Order number + Total",
+    "Order number": "* generated: next number when an order is taken *",
     "Total": "* computed: sum of Price x Quantity *",
     "Expected date": "* computed: order date + delivery days *",
     "Expiry": "* computed: login time + 30 min *",
@@ -274,6 +275,26 @@
           790
         ]
       }
+    }
+  ],
+  "stories": [
+    {
+      "name": "Customer buys and pays",
+      "flows": [
+        "Order",
+        "New order",
+        "Paid orders",
+        "Pick list"
+      ]
+    },
+    {
+      "name": "Payment refused",
+      "flows": [
+        "Amount due",
+        "Payment request",
+        "Payment result",
+        "Order confirmation"
+      ]
     }
   ]
 }
