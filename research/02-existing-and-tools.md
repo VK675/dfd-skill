@@ -39,11 +39,11 @@ Not found: no DFD-specific MCP server, Cursor rule or custom GPT on GitHub (sear
 | [anthropics/skills](https://github.com/anthropics/skills/tree/main/skills) | Official repo has no diagram/DFD/draw.io skill (listing: algorithmic-art, brand-guidelines, canvas-design, claude-api, doc-coauthoring, docx, frontend-design, internal-comms, mcp-builder, pdf, pptx, skill-creator, slack-gif-creator, theme-factory, web-artifacts-builder, webapp-testing, xlsx...) | Gap is real; `skill-creator` is the format reference |
 
 ### 1.3 What we should beat
-1. Every existing DFD skill is **build-only**; none teaches (explains why a rule exists, walks a student from context diagram to L2) or **reviews** an existing diagram with a numbered rule list.
+1. Most existing DFD skills are **build-only** (correction 2026-12-09, critic round 1: iamcaominhtien/flow refuses invalid specs and checks L2-vs-L1 balancing; izar/tm_skills lints pytm models); none found teaches (explains why a rule exists, walks a student from context diagram to L2) or **reviews** an existing diagram with a numbered rule list.
 2. Balancing is rarely checked, and only L2-vs-L1 in the best case. We check every parent/child pair, including Level 0 vs Level 1.
 3. Mermaid output is "approximate" (cylinder store, wrong shapes). Mermaid now has a real `datastore` shape (section 4) - use it with a fallback.
 4. draw.io output is either absent or single-page. We emit **one page per level, with cross-page links**.
-5. No one ships a *machine-checked* model: ID uniqueness, no black holes/miracles, no entity<->entity flows, label rules. A small Python validator makes the skill deterministic instead of "trust the LLM".
+5. Few ship a *machine-checked* model (flow and pytm-based skills do, partly): ID uniqueness, no black holes/miracles, no entity<->entity flows, label rules. A small Python validator makes the skill deterministic instead of "trust the LLM".
 
 ---
 
@@ -219,3 +219,8 @@ Design notes (each borrowed): canonical IDs separate from renderer IDs + diction
 - Test `UserObject` page-link syntax and `--layout` flags with a real CLI.
 - Confirm which Mermaid version first shipped `datastore`, and whether GitHub's renderer supports it.
 - Check licences if code/text is reused: ArcKit repos (licence not checked), flow (not checked), rockbot dfd-md is CC0, Agents365 and bahayonghang MIT, pbauermeister/dfd GPLv3 (do not copy code).
+
+
+## Corrections after critic round 1 (2026-12-09)
+- DFD/threat-model MCP servers now exist: @modular-intelligence/threat-modeling (DFD validation, unencrypted boundary crossings) and OWASP ThreatAtlas (threat knowledge base, CI gate). See research/08-critic-round1.md for the full competitor table.
+- "Many Portuguese/Brazilian courses use Nível 0 = contexto" rests on few sources (Lucid/Miro pt pages + the user's own course); SKILL.md no longer says "most" and no longer infers the convention from the language.

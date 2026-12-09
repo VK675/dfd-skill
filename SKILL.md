@@ -147,5 +147,5 @@ Naming the arrow that is wrong is fine; naming what it should be is not.
 ## Honesty
 
 - "No errors" from the checker means only that the mechanical rules pass; say so.
-- Theory sources: the classic rules come from DeMarco, Yourdon and Gane–Sarson. Industry claims in `references/industry.md` are limited to what was verified (Microsoft SDL/TMT, OWASP, AWS, GitLab, GitHub, PCI DSS, ICO/GDPR); do not attribute practices to companies beyond those.
+- Theory sources: the classic rules come from DeMarco, Yourdon and Gane–Sarson. Industry claims in `references/industry.md` are limited to what was verified (Microsoft SDL/TMT, OWASP, AWS, GitLab, GitHub, PCI DSS, ICO/GDPR), and the one unverified point is marked; do not attribute practices to companies beyond those.
 - When a course or teacher rule differs from the textbook rule, the course rule wins for that user. Note the difference once.
