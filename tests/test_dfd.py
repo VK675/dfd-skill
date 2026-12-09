@@ -291,13 +291,24 @@ class RoundTrip(unittest.TestCase):
         self.assertEqual(m["diagrams"][0]["processes"], src["diagrams"][0]["processes"])
         self.assertEqual(dfd.diff_models(src, m)["flow_recall"], 1.0)
 
+    def test_every_example_survives_the_round_trip(self):
+        for name in ("biblioteca.json", "webshop.json", "support_agent.json"):
+            src = dfd.load(os.path.join(EX, name))
+            with tempfile.TemporaryDirectory() as t:
+                path = os.path.join(t, "x.drawio")
+                with open(path, "w", encoding="utf-8") as f: f.write(dfd.to_drawio(src))
+                m, notes = dfd.import_drawio([path])
+            with self.subTest(name):
+                self.assertEqual(dfd.diff_models(src, m)["flow_recall"], 1.0)
+                self.assertEqual([c for c in codes(m) if c[0] == "error"], [])
+
     def test_sync_reads_moved_shape(self):
         with tempfile.TemporaryDirectory() as t:
             raw = json.load(open(os.path.join(EX, "webshop.json"), encoding="utf-8"))
             path = os.path.join(t, "w.drawio")
             xml = dfd.to_drawio(dfd.load(os.path.join(EX, "webshop.json")))
             import re as _re
-            xml = _re.sub(r'(dfdId=WH;" vertex="1" parent="1"><mxGeometry x=")\d+', r"\g<1>1500", xml)
+            xml = _re.sub(r'(dfdId=WH;dfdKind=entity;" vertex="1" parent="1"><mxGeometry x=")\d+', r"\g<1>1500", xml)
             open(path, "w", encoding="utf-8").write(xml)
             pos, _ = dfd.sync_positions(raw, path)
             self.assertEqual(pos[1]["WH"][0], 1500)

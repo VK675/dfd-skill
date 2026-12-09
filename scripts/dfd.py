@@ -1162,7 +1162,7 @@ def to_drawio(m):
                 st = notation["store"]
             else:
                 val, st = html.escape(label(m, x)), OFFPAGE
-            st = st + f"dfdId={urllib.parse.quote(x0, safe='')};"                   # lets import / sync keep ids (round trip)
+            st = st + f"dfdId={urllib.parse.quote(x0, safe='')};dfdKind={k};"        # lets import / sync keep ids and kinds
             cells.append(f'<mxCell id="{cid(x0)}" value="{xesc(val, {chr(34): "&quot;"})}" style="{st}" vertex="1" parent="1">'
                          f'<mxGeometry x="{px:.0f}" y="{py:.0f}" width="{w}" height="{h}" as="geometry"/></mxCell>')
             if k == "store" and gs_div:                     # Gane–Sarson: a real line between id and name
@@ -1575,6 +1575,9 @@ def import_drawio(paths):
                 edges[cid] = c
             elif c.get("vertex") == "1":
                 k = classify(c.get("style"), val)
+                own_k = style_val(c.get("style"), "dfdKind")
+                if own_k in ("process", "entity", "store") and k not in ("zone", "group"): k = own_k   # written by dfd.py
+                if own_k == "offpage": k = "process"
                 if k == "edgelabel" or (c.get("parent") in cells and cells[c.get("parent")].get("edge") == "1"):
                     elabels.setdefault(c.get("parent"), []).append(val)
                 elif k == "text":
