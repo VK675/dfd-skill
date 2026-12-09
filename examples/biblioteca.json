@@ -1,0 +1,109 @@
+{
+  "system": "Sistema de Gestão da Biblioteca Escolar",
+  "lang": "pt",
+  "levels": "context-is-0",
+  "notation": "yourdon",
+  "entities": {
+    "LEI": "Leitor",
+    "BIB": "Bibliotecário",
+    "DIR": "Direção"
+  },
+  "stores": {
+    "D1": "Livros",
+    "D2": "Leitores",
+    "D3": "Empréstimos",
+    "D4": "Reservas"
+  },
+  "dictionary": {
+    "Pedido de empréstimo": "Cartão de leitor + Cota do livro",
+    "Dados de inscrição": "Nome + Turma + (Email) + Telefone",
+    "Dados de livro": "Título + Autor + Cota + Número de exemplares",
+    "Comprovativo de empréstimo": "Título + Data de empréstimo + Data limite",
+    "Aviso de atraso": "Nome + Título + Dias de atraso",
+    "Relatório mensal": "Mês + {Título + Número de empréstimos} + Número de atrasos",
+    "Livros": "{Cota + Título + Autor + Estado do exemplar}",
+    "Empréstimos": "{Número de leitor + Cota + Data de empréstimo + Data limite + (Data de devolução)}",
+    "Devolução": "Cartão de leitor + Cota do livro",
+    "Pedido de reserva": "Cartão de leitor + Título",
+    "Aviso de disponibilidade": "Nome + Título + Data limite de levantamento",
+    "Exemplar disponível": "Cota do livro + Título",
+    "Leitores": "{@Número de leitor + Nome + Turma + (Email) + Telefone}",
+    "Reservas": "{Número de leitor + Título + Data da reserva}"
+  },
+  "diagrams": [
+    {
+      "expands": null,
+      "processes": {
+        "0": "Sistema de Gestão da Biblioteca Escolar"
+      },
+      "flows": [
+        ["LEI", "0", "Dados de inscrição"],
+        ["LEI", "0", "Pedido de empréstimo"],
+        ["LEI", "0", "Devolução"],
+        ["LEI", "0", "Pedido de reserva"],
+        ["0", "LEI", "Comprovativo de empréstimo"],
+        ["0", "LEI", "Aviso de atraso"],
+        ["0", "LEI", "Aviso de disponibilidade"],
+        ["BIB", "0", "Dados de livro"],
+        ["0", "DIR", "Relatório mensal"]
+      ]
+    },
+    {
+      "expands": "0",
+      "processes": {
+        "1": "Registar livro",
+        "2": "Emprestar livro",
+        "3": "Receber devolução",
+        "4": "Gerir reservas",
+        "5": "Controlar atrasos",
+        "6": "Gerar relatório mensal",
+        "7": "Inscrever leitor"
+      },
+      "flows": [
+        ["BIB", "1", "Dados de livro"],
+        ["1", "D1", "Dados de livro"],
+        ["LEI", "7", "Dados de inscrição"],
+        ["7", "D2", "Dados de leitor"],
+        ["LEI", "2", "Pedido de empréstimo"],
+        ["D2", "2", "Dados de leitor"],
+        ["D1", "2", "Estado do exemplar"],
+        ["2", "D3", "Empréstimo"],
+        ["2", "D1", "Estado do exemplar"],
+        ["2", "LEI", "Comprovativo de empréstimo"],
+        ["LEI", "3", "Devolução"],
+        ["D3", "3", "Empréstimo"],
+        ["3", "D3", "Data de devolução"],
+        ["3", "D1", "Estado do exemplar"],
+        ["3", "4", "Exemplar disponível"],
+        ["LEI", "4", "Pedido de reserva"],
+        ["4", "D4", "Reserva"],
+        ["D4", "4", "Reserva"],
+        ["4", "LEI", "Aviso de disponibilidade"],
+        ["D3", "5", "Empréstimos em curso"],
+        ["D2", "5", "Contacto do leitor"],
+        ["5", "LEI", "Aviso de atraso"],
+        ["D3", "6", "Empréstimos do mês"],
+        ["6", "DIR", "Relatório mensal"]
+      ]
+    },
+    {
+      "expands": "2",
+      "processes": {
+        "2.1": "Validar leitor",
+        "2.2": "Verificar exemplar",
+        "2.3": "Registar empréstimo"
+      },
+      "flows": [
+        ["LEI", "2.1", "Cartão de leitor"],
+        ["D2", "2.1", "Dados de leitor"],
+        ["2.1", "2.3", "Número de leitor"],
+        ["LEI", "2.2", "Cota do livro"],
+        ["D1", "2.2", "Estado do exemplar"],
+        ["2.2", "2.3", "Exemplar disponível"],
+        ["2.3", "D3", "Empréstimo"],
+        ["2.3", "D1", "Estado do exemplar"],
+        ["2.3", "LEI", "Comprovativo de empréstimo"]
+      ]
+    }
+  ]
+}

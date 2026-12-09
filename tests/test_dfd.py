@@ -1,0 +1,152 @@
+"""Run: python3 -m unittest discover -s tests   (from the skill folder)"""
+import base64, json, os, subprocess, sys, tempfile, unittest, urllib.parse, zlib
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+sys.path.insert(0, os.path.join(ROOT, "scripts"))
+import dfd  # noqa: E402
+
+EX = os.path.join(ROOT, "examples")
+
+def codes(m):
+    return [(i["severity"], i["code"]) for i in dfd.check(m)]
+
+def base_model():
+    return dfd.load(os.path.join(EX, "biblioteca.json"))
+
+class CleanExamples(unittest.TestCase):
+    def test_examples_have_no_errors_or_warnings(self):
+        for name in ("biblioteca.json", "webshop.json"):
+            m = dfd.load(os.path.join(EX, name))
+            bad = [c for c in codes(m) if c[0] != "info"]
+            self.assertEqual(bad, [], name)
+
+class Rules(unittest.TestCase):
+    def setUp(self):
+        self.m = base_model()
+        self.l1 = self.m["diagrams"][1]["flows"]
+
+    def add(self, a, b, n, level=1):
+        self.m["diagrams"][level]["flows"].append({"from": a, "to": b, "name": n})
+
+    def test_entity_to_entity(self):
+        self.add("DIR", "BIB", "Ordem"); self.assertIn(("error", "R01"), codes(self.m))
+
+    def test_entity_to_store(self):
+        self.add("LEI", "D2", "Morada"); self.assertIn(("error", "R02"), codes(self.m))
+
+    def test_store_to_store(self):
+        self.add("D3", "D4", "Cópia"); self.assertIn(("error", "R03"), codes(self.m))
+
+    def test_unnamed_flow(self):
+        self.add("BIB", "1", ""); self.assertIn(("error", "R04"), codes(self.m))
+
+    def test_black_hole(self):
+        self.m["diagrams"][1]["flows"] = [f for f in self.l1 if f["from"] != "6"]
+        self.assertIn(("error", "R06"), codes(self.m))
+
+    def test_store_on_context(self):
+        self.add("0", "D1", "x", level=0); self.assertIn(("error", "R10"), codes(self.m))
+
+    def test_numbering(self):
+        self.m["diagrams"][2]["processes"]["2.9.1"] = "Emprestar"
+        self.assertIn(("error", "R12"), codes(self.m))
+
+    def test_missing_parent_flow(self):
+        self.m["diagrams"][1]["flows"] = [f for f in self.l1 if f["name"] != "Relatório mensal"]
+        self.assertIn(("error", "B01"), codes(self.m))
+
+    def test_new_external_flow_in_child(self):
+        self.add("DIR", "2.3", "Autorização", level=2); self.assertIn(("error", "B02"), codes(self.m))
+
+    def test_split_needs_dictionary(self):
+        del self.m["dictionary"]["Pedido de empréstimo"]
+        c = codes(self.m)
+        self.assertIn(("error", "B01"), c); self.assertIn(("error", "B03"), c)
+
+    def test_shared_store_must_show_in_parent(self):
+        self.add("2.3", "D4", "Reserva cumprida", level=2); self.assertIn(("error", "B05"), codes(self.m))
+
+    def test_empty_dictionary_warns(self):
+        self.m["dictionary"] = {}; self.assertIn(("warn", "D00"), codes(self.m))
+
+    def test_signal_flow(self):
+        self.add("2.1", "2.3", "OK", level=2); self.assertIn(("info", "N08"), codes(self.m))
+
+    def test_vague_system_name(self):
+        self.m["diagrams"][0]["processes"]["0"] = "SI"; self.assertIn(("info", "N06"), codes(self.m))
+
+class DrawioRoundTrip(unittest.TestCase):
+    def roundtrip(self, xml_text, compress=False):
+        if compress:   # draw.io's compressed page format
+            import re
+            def pack(mo):
+                raw = urllib.parse.quote(mo.group(1), safe="")
+                z = zlib.compressobj(9, zlib.DEFLATED, -15)
+                return ">" + base64.b64encode(z.compress(raw.encode()) + z.flush()).decode() + "</diagram>"
+            xml_text = re.sub(r">(<mxGraphModel.*?</mxGraphModel>)</diagram>", pack, xml_text, flags=re.S)
+        with tempfile.NamedTemporaryFile("w", suffix=".drawio", delete=False, encoding="utf-8") as f:
+            f.write(xml_text); path = f.name
+        try:
+            m, notes = dfd.import_drawio([path])
+        finally:
+            os.unlink(path)
+        return m, notes
+
+    def test_generated_file_reimports_with_same_flows(self):
+        src = base_model()
+        for compress in (False, True):
+            m, notes = self.roundtrip(dfd.to_drawio(src), compress)
+            self.assertEqual(len(m["diagrams"]), 3)
+            got = sorted(f["name"] for f in m["diagrams"][1]["flows"])
+            self.assertEqual(got, sorted(f["name"] for f in src["diagrams"][1]["flows"]))
+            self.assertEqual(notes, [])
+
+    def test_loose_label_and_dangling_arrow(self):
+        xml = """<mxfile><diagram name="Page-1"><mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>
+<mxCell id="s" value="Loja" style="ellipse;" vertex="1" parent="1"><mxGeometry x="300" y="100" width="120" height="120" as="geometry"/></mxCell>
+<mxCell id="c" value="Cliente" style="rounded=0;" vertex="1" parent="1"><mxGeometry x="0" y="130" width="120" height="60" as="geometry"/></mxCell>
+<mxCell id="p" value="Produção" style="rounded=0;" vertex="1" parent="1"><mxGeometry x="300" y="400" width="120" height="60" as="geometry"/></mxCell>
+<mxCell id="e1" style="endArrow=block;" edge="1" parent="1" source="c" target="s"><mxGeometry relative="1" as="geometry"/></mxCell>
+<mxCell id="t1" value="Pedido" style="text;strokeColor=none;fillColor=none;" vertex="1" parent="1"><mxGeometry x="160" y="140" width="80" height="20" as="geometry"/></mxCell>
+<mxCell id="e2" value="Lista" style="endArrow=block;" edge="1" parent="1" source="s"><mxGeometry relative="1" as="geometry"><mxPoint x="360" y="395" as="targetPoint"/></mxGeometry></mxCell>
+</root></mxGraphModel></diagram></mxfile>"""
+        m, notes = self.roundtrip(xml)
+        flows = {(f["from"], f["to"], f["name"]) for f in m["diagrams"][0]["flows"]}
+        self.assertIn(("E1", "0", "Pedido"), flows)
+        self.assertIn(("0", "E2", "Lista"), flows)
+        joined = " ".join(notes)
+        self.assertIn("loose text box", joined); self.assertIn("not connected", joined); self.assertIn("Produção", joined)
+
+class ManualLayout(unittest.TestCase):
+    def test_positions_copies_and_label_at(self):
+        m = base_model()
+        d = m["diagrams"][2]
+        d["positions"] = {"2.1": [300, 100], "2.2": [300, 400], "2.3": [700, 250], "LEI": [40, 100], "LEI#1": [40, 400],
+                          "D1": [500, 600], "D2": [500, 20], "D3": [900, 500]}
+        d["flows"][0] = {**d["flows"][0], "label_at": -0.5} if isinstance(d["flows"][0], dict) else \
+            {"from": d["flows"][0][0], "to": d["flows"][0][1], "name": d["flows"][0][2], "label_at": -0.5}
+        xml = dfd.to_drawio(m).split("<diagram ")[3]
+        self.assertIn('x="40" y="400"', xml)                      # the copy is placed where asked
+        self.assertIn("Leitor *", xml)                            # and marked
+        self.assertIn('x="-0.50" relative="1"', xml)              # label moved along its arrow
+        flows = dfd.pin_copies(m, d)
+        to_22 = next(f for f in flows if f["to"] == "2.2" and f["name"] == "Cota do livro")
+        self.assertEqual(to_22["from"], "LEI#1")                  # nearest copy wins
+
+    def test_missing_position_is_reported(self):
+        m = base_model(); m["diagrams"][2]["positions"] = {"2.1": [0, 0]}
+        with self.assertRaises(SystemExit):
+            dfd.to_drawio(m)
+
+class Outputs(unittest.TestCase):
+    def test_cli_outputs(self):
+        with tempfile.TemporaryDirectory() as t:
+            for cmd, out in (("drawio", "x.drawio"), ("mermaid", "x.md"), ("tables", "t.md"), ("stride", "s.md")):
+                r = subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "dfd.py"), cmd,
+                                    os.path.join(EX, "webshop.json"), "-o", os.path.join(t, out)], capture_output=True, text=True)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                self.assertGreater(os.path.getsize(os.path.join(t, out)), 200)
+
+if __name__ == "__main__":
+    unittest.main()

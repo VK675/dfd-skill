@@ -1,0 +1,101 @@
+{
+  "system": "Web shop",
+  "lang": "en",
+  "levels": "context-then-0",
+  "notation": "gane-sarson",
+  "entities": {
+    "CUS": "Customer",
+    "PSP": "Payment provider",
+    "WH": "Warehouse staff"
+  },
+  "stores": {
+    "D1": "Products",
+    "D2": "Orders",
+    "D3": "Customers"
+  },
+  "boundaries": [
+    {
+      "name": "Internet (untrusted)",
+      "members": [
+        "CUS"
+      ]
+    },
+    {
+      "name": "Shop backend",
+      "members": [
+        "0",
+        "D1",
+        "D2",
+        "D3"
+      ]
+    },
+    {
+      "name": "Third party",
+      "members": [
+        "PSP"
+      ]
+    }
+  ],
+  "dictionary": {
+    "Order": "Customer id + {Product id + Quantity} + Delivery address",
+    "Order confirmation": "Order number + Total + Expected date",
+    "Payment request": "Order number + Amount",
+    "Payment result": "Order number + [Paid | Refused]",
+    "Pick list": "Order number + {Product id + Quantity}",
+    "Shipping notice": "Order number + Tracking code",
+    "Login": "Email + Password",
+    "Products": "{@Product id + Name + Price + Stock}",
+    "Orders": "{@Order number + Customer id + {Product id + Quantity} + Status}",
+    "Customers": "{@Customer id + Name + Email + Password hash + Address}",
+    "Registration": "Name + Email + Password + Address",
+    "Session": "Customer id + Expiry",
+    "Amount due": "Order number + Total"
+  },
+  "diagrams": [
+    {
+      "expands": null,
+      "processes": {
+        "0": "Web shop"
+      },
+      "flows": [
+        {"from": "CUS", "to": "0", "name": "Registration", "data": "PII", "protocol": "HTTPS"},
+        {"from": "CUS", "to": "0", "name": "Login", "data": "secret", "protocol": "HTTPS"},
+        {"from": "CUS", "to": "0", "name": "Order", "data": "PII", "protocol": "HTTPS", "auth": "session"},
+        {"from": "0", "to": "CUS", "name": "Order confirmation", "data": "PII", "protocol": "e-mail", "encrypted": false},
+        {"from": "0", "to": "PSP", "name": "Payment request", "protocol": "HTTPS", "auth": "API key"},
+        {"from": "PSP", "to": "0", "name": "Payment result", "protocol": "webhook", "auth": "signature"},
+        {"from": "0", "to": "WH", "name": "Pick list"},
+        {"from": "WH", "to": "0", "name": "Shipping notice"}
+      ]
+    },
+    {
+      "expands": "0",
+      "processes": {
+        "1": "Authenticate customer",
+        "2": "Take order",
+        "3": "Take payment",
+        "4": "Fulfil order"
+      },
+      "flows": [
+        {"from": "CUS", "to": "1", "name": "Registration", "data": "PII", "protocol": "HTTPS"},
+        {"from": "1", "to": "D3", "name": "New customer"},
+        {"from": "CUS", "to": "1", "name": "Login", "data": "secret", "protocol": "HTTPS"},
+        {"from": "D3", "to": "1", "name": "Password hash"},
+        {"from": "1", "to": "2", "name": "Session"},
+        {"from": "CUS", "to": "2", "name": "Order", "data": "PII", "protocol": "HTTPS", "auth": "session"},
+        {"from": "D1", "to": "2", "name": "Price and stock"},
+        {"from": "2", "to": "D2", "name": "New order"},
+        {"from": "2", "to": "3", "name": "Amount due"},
+        {"from": "3", "to": "PSP", "name": "Payment request", "protocol": "HTTPS", "auth": "API key"},
+        {"from": "PSP", "to": "3", "name": "Payment result", "protocol": "webhook", "auth": "signature"},
+        {"from": "3", "to": "D2", "name": "Payment status"},
+        {"from": "3", "to": "CUS", "name": "Order confirmation", "data": "PII", "protocol": "e-mail", "encrypted": false},
+        {"from": "D2", "to": "4", "name": "Paid orders"},
+        {"from": "4", "to": "WH", "name": "Pick list"},
+        {"from": "WH", "to": "4", "name": "Shipping notice"},
+        {"from": "4", "to": "D2", "name": "Order status"},
+        {"from": "4", "to": "D1", "name": "Stock level"}
+      ]
+    }
+  ]
+}

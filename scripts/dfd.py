@@ -1,0 +1,1411 @@
+#!/usr/bin/env python3
+"""dfd.py - check, draw and import Data Flow Diagrams. Python 3.9+, stdlib only.
+
+  python3 dfd.py check   model.json [--json]          rule check (balancing, illegal flows, ...)
+  python3 dfd.py drawio  model.json -o out.drawio     one draw.io page per diagram level
+  python3 dfd.py mermaid model.json [-o out.md]       Mermaid flowcharts, one per level
+  python3 dfd.py tables  model.json [-o out.md]       data dictionary, CRUD matrix, event-list candidates (Markdown)
+  python3 dfd.py stride  model.json [-o out.md]       threat-model worksheet (engineer mode, uses "boundaries")
+  python3 dfd.py metrics model.json                   readability numbers per page (crossings, overlaps...)
+  python3 dfd.py arrange model.json --diagram 1 [--copies CLI=2,D2=2] [--write]
+                                                      grid layout that minimises crossings (writes "positions")
+  python3 dfd.py import  a.drawio [b.drawio ...] [-o model.json] [--check]
+                                                      read an existing draw.io DFD into a model
+
+Model format: see references/model-format.md next to this script.
+"""
+import argparse, base64, html, json, math, re, sys, unicodedata, urllib.parse, zlib
+import xml.etree.ElementTree as ET
+from xml.sax.saxutils import escape as xesc
+
+# ----------------------------------------------------------------- helpers
+
+def norm(s):
+    s = unicodedata.normalize("NFKD", str(s)).encode("ascii", "ignore").decode()
+    return re.sub(r"\s+", " ", s).strip().lower()
+
+def strip_html(s):
+    s = re.sub(r"<br\s*/?>|<div>|</p>|<hr\s*/?>", "\n", s or "", flags=re.I)
+    s = html.unescape(re.sub(r"<[^>]+>", "", s)).replace("\xa0", " ")
+    return re.sub(r"[ \t]+", " ", re.sub(r"\n\s*\n+", "\n", s)).strip()
+
+def split_bundle(name):
+    """'Pedido, pagamento' -> ['Pedido', 'pagamento'] (labels listing several data items)."""
+    parts = [p.strip() for p in re.split(r"[,;/]", name or "") if p.strip()]
+    return parts or [name or ""]
+
+TITLES = {
+    "pt": {"ctx": "Diagrama de Contexto", "lvl": "DFD Nível {n}", "of": "processo {p}"},
+    "en": {"ctx": "Context diagram", "lvl": "DFD Level {n}", "of": "process {p}"},
+    "ru": {"ctx": "Контекстная диаграмма", "lvl": "DFD уровень {n}", "of": "процесс {p}"},
+}
+
+def depth(pid):
+    return 0 if pid in (None, "0") else pid.count(".") + 1
+
+def diagram_title(model, d):
+    if d.get("title"): return d["title"]
+    t = TITLES.get(model.get("lang", "pt"), TITLES["pt"])
+    ctx0 = model.get("levels", "context-is-0") == "context-is-0"
+    if d.get("expands") is None:
+        return t["ctx"] + (" (" + t["lvl"].format(n=0) + ")" if ctx0 else "")
+    n = depth(d["expands"]) + (1 if ctx0 else 0)
+    title = t["lvl"].format(n=n)
+    if d["expands"] != "0":
+        title += " - " + t["of"].format(p=disp_pid(d["expands"]))
+    return title
+
+def disp_pid(pid):
+    return pid + ".0" if pid and "." not in pid and pid != "0" else pid
+
+# ----------------------------------------------------------------- model
+
+def load(path):
+    with open(path, encoding="utf-8") as f:
+        m = json.load(f)
+    m.setdefault("entities", {}); m.setdefault("stores", {})
+    m.setdefault("dictionary", {}); m.setdefault("diagrams", [])
+    for d in m["diagrams"]:
+        d.setdefault("expands", None); d.setdefault("processes", {}); d.setdefault("flows", [])
+        d["flows"] = [f if isinstance(f, dict) else {"from": f[0], "to": f[1], "name": f[2] if len(f) > 2 else ""}
+                      for f in d["flows"]]
+    return m
+
+def kind(m, d, x):
+    if x in d["processes"]: return "process"
+    if x in m["entities"]: return "entity"
+    if x in m["stores"]: return "store"
+    if any(x in o["processes"] for o in m["diagrams"]): return "offpage"
+    return None
+
+def zone_of(m, x):
+    """Trust zone of an element; processes inherit the zone of their nearest declared ancestor."""
+    x = x.split("#")[0]
+    for _ in range(12):
+        for b in m.get("boundaries", []):
+            if x in b.get("members", []): return b.get("name")
+        if x in m["entities"] or x in m["stores"] or x in (None, "0"): return None
+        x = x.rsplit(".", 1)[0] if "." in x else "0"
+    return None
+
+def label(m, x):
+    for d in m["diagrams"]:
+        if x in d["processes"]: return disp_pid(x) + " " + d["processes"][x]
+    return m["entities"].get(x) or m["stores"].get(x) or x
+
+def components(m, name, seen=None):
+    """All names a flow decomposes into, through the data dictionary (recursive)."""
+    seen = seen or set()
+    out = {norm(name)}
+    dic = {norm(k): v for k, v in m["dictionary"].items()}
+    key = norm(name)
+    if key in dic and key not in seen:
+        seen.add(key)
+        body = re.sub(r"\*[^*]*\*", "", dic[key])              # ** comments **
+        for part in re.split(r"[+|\[\]{}()=]", body):
+            part = re.sub(r"^\d*\s*", "", part).strip()          # 1{item}n -> item
+            if part:
+                out |= components(m, part, seen)
+    return out
+
+VERB_PT = re.compile(r"^[a-zçáéíóúâêôãõ]+(ar|er|ir|or)\b", re.I)
+VERB_EN = {"register", "record", "create", "check", "verify", "validate", "calculate", "compute", "send",
+           "issue", "produce", "generate", "process", "manage", "update", "receive", "accept", "approve",
+           "assign", "schedule", "deliver", "prepare", "notify", "store", "retrieve", "handle", "confirm",
+           "cancel", "bill", "charge", "pay", "collect", "plan", "track", "report", "sell", "order", "maintain",
+           "determine", "match", "prepare", "print", "authorise", "authorize", "review", "log", "get", "find"}
+
+VAGUE = {"dados", "informacao", "informacoes", "info", "data", "information", "relatorio", "relatorios", "report", "reports",
+         "estado", "status", "detalhes", "details", "registo", "registos", "record", "records", "данные", "информация"}
+SIGNAL = {"ok", "sim", "nao", "yes", "no", "true", "false", "valido", "valida", "valid", "aceite", "confirmado"}
+NOUNISH = re.compile(r"(tion|sion|ment|ness|ity|ance|ence|ship|ing|er|or|ist|al|s)$")
+
+def looks_like_verb(name, lang):
+    w = (name or "").strip().split(" ")[0].lower()
+    if lang == "en": return w in VERB_EN or (len(w) > 2 and not NOUNISH.search(w))
+    if lang == "ru": return bool(re.match(r"^[а-яё]+(ть|ти|ться)$", w))
+    return bool(VERB_PT.match(w))
+
+# ----------------------------------------------------------------- checks
+
+def descends(q, P):
+    """True if process q is P itself or lies inside P's decomposition."""
+    return q != "0" if P == "0" else (q == P or q.startswith(P + "."))
+
+def check(m):
+    issues = []
+    lang = m.get("lang", "pt")
+    def add(sev, code, where, msg):
+        issues.append({"severity": sev, "code": code, "diagram": where, "message": msg})
+
+    by_expands = {d["expands"]: d for d in m["diagrams"]}
+    all_proc = {}
+    for d in m["diagrams"]:
+        for p in d["processes"]: all_proc[p] = d
+    store_in, store_out = {}, {}
+
+    for d in m["diagrams"]:
+        W = diagram_title(m, d)
+        procs = d["processes"]
+        if d["expands"] is None:
+            if len(procs) != 1:
+                add("error", "R09", W, f"context diagram must have exactly one process (the whole system), found {len(procs)}")
+        else:
+            if d["expands"] not in all_proc or d["expands"] in procs:
+                add("error", "S03", W, f"expands process '{d['expands']}' that no other diagram shows")
+            n = len(procs)
+            if n > 9: add("warn", "R11", W, f"{n} processes on one diagram (7±2 is the readable limit): group some, push detail down a level")
+            if n == 1: add("warn", "R11", W, "a decomposition into one process is not a decomposition")
+            for p in procs:
+                parent = d["expands"]
+                ok = re.fullmatch(r"\d+", p) if parent == "0" else re.fullmatch(re.escape(parent) + r"\.\d+", p)
+                if not ok:
+                    add("error", "R12", W, f"process '{p}' is numbered wrongly: children of {disp_pid(parent)} are "
+                        + ("1.0, 2.0, 3.0..." if parent == "0" else f"{parent}.1, {parent}.2..."))
+        names = {}
+        for p, nm in procs.items():
+            if len(nm.strip()) <= 4 or norm(nm) in ("sistema", "system", "sistema de informacao", "sistema de informação", "система"):
+                add("info", "N06", W, f"process name '{nm}' says nothing: name what the system does (e.g. 'Sistema de Gestão de Encomendas')")
+            if norm(nm) in names: add("warn", "N03", W, f"two processes share the name '{nm}'")
+            names[norm(nm)] = p
+            if d["expands"] is not None and not looks_like_verb(nm, lang):
+                add("info", "N01", W, f"process {disp_pid(p)} '{nm}': name should start with a verb (Registar, Emitir... / Register, Issue...)")
+        ins = {p: 0 for p in procs}; outs = {p: 0 for p in procs}
+        seen_pairs = set()
+        for f in d["flows"]:
+            a, b, nm = f["from"], f["to"], (f.get("name") or "").strip()
+            ka, kb = kind(m, d, a), kind(m, d, b)
+            if ka is None or kb is None:
+                add("error", "S01", W, f"flow '{nm}' uses unknown id {a if ka is None else b}")
+                continue
+            if "store" in (ka, kb) and d["expands"] is None:
+                add("error", "R10", W, f"data store '{label(m, a if ka == 'store' else b)}' on the context diagram: stores appear from the first decomposition down")
+            pair = {ka, kb}
+            if pair == {"entity"}:
+                add("error", "R01", W, f"{label(m,a)} -> {label(m,b)}: entity to entity is outside the system; drop it or route it through a process")
+            elif pair == {"entity", "store"}:
+                add("error", "R02", W, f"{label(m,a)} -> {label(m,b)}: an entity never touches a store directly; put a process between them")
+            elif pair == {"store"}:
+                add("error", "R03", W, f"{label(m,a)} -> {label(m,b)}: store to store needs a process that moves the data")
+            elif ka == "offpage" and kb == "offpage":
+                add("error", "S02", W, f"flow '{nm}' joins two processes that are not on this diagram")
+            if not nm:
+                if "store" in pair:
+                    add("info", "R04", W, f"unnamed flow {label(m,a)} -> {label(m,b)}: fine only if it moves the whole record of the store")
+                else:
+                    add("error", "R04", W, f"flow {label(m,a)} -> {label(m,b)} has no name: every flow is named after the data it carries")
+            elif len(split_bundle(nm)) > 1:
+                add("info", "N05", W, f"'{nm}' lists several data items: give the group one name and define it in the dictionary")
+            if nm and kind(m, d, a) != "store" and kind(m, d, b) != "store" and re.match(r"^(envia|enviar|send|sends|pede|pedir|recebe|receber)\b", nm.lower()):
+                add("info", "N02", W, f"flow '{nm}' is named after an action; name the data instead (Pedido, Fatura...)")
+            key = (a, b, norm(nm))
+            if key in seen_pairs: add("warn", "N04", W, f"duplicate flow {label(m,a)} -> {label(m,b)} '{nm}'")
+            seen_pairs.add(key)
+            if a in procs: outs[a] += 1
+            if b in procs: ins[b] += 1
+            if kb == "store": store_in.setdefault(b, set()).add(a)
+            if ka == "store": store_out.setdefault(a, set()).add(b)
+        for p in procs:
+            if ins[p] == 0: add("error", "R05", W, f"process {label(m,p)} has outputs but no input (a 'miracle'): where does its data come from?")
+            if outs[p] == 0: add("error", "R06", W, f"process {label(m,p)} has inputs but no output (a 'black hole'): what does it produce?")
+
+    for s, nm in m["stores"].items():
+        if s not in store_in and s not in store_out:
+            add("warn", "R07", "model", f"store '{nm}' is declared but no flow uses it")
+        elif s not in store_in:
+            add("warn", "R07", "model", f"store '{nm}' is only read, never written: which process fills it?")
+        elif s not in store_out:
+            add("warn", "R08", "model", f"store '{nm}' is only written, never read: who uses this data? (reports, other processes)")
+
+    if not m["dictionary"] and any(d["expands"] is not None for d in m["diagrams"]):
+        add("warn", "D00", "dictionary", "no data dictionary: balancing of split flows cannot be checked and the dictionary is usually a required deliverable")
+    for d in m["diagrams"]:
+        if d["expands"] is None: continue
+        for p in d["processes"]:
+            srcs = {kind(m, d, f["from"]) for f in d["flows"] if f["to"] == p}
+            if srcs == {"store"}:
+                add("info", "T01", diagram_title(m, d), f"process {label(m,p)} only reads stores: is it time-triggered (end of day/month, reminder)? "
+                    "Write the event in the event list; no 'Clock' entity is needed")
+    for d in m["diagrams"]:
+        for f in d["flows"]:
+            n_ = norm(f.get("name", ""))
+            if n_ in VAGUE:
+                add("info", "N07", diagram_title(m, d), f"flow '{f['name']}' is too generic: which data exactly? (name it, or define it in the dictionary)")
+            if n_ in SIGNAL or re.search(r"\b(valid[oa]?|ok|aceite|aprovad[oa])$", n_):
+                add("info", "N08", diagram_title(m, d), f"flow '{f['name']}' looks like a control signal (yes/no/valid), not data: "
+                    "pass the data itself, or move the decision into the minispec")
+
+    # ---- data dictionary agrees with the model (only when a dictionary exists)
+    if m["dictionary"]:
+        dic = {norm(k) for k in m["dictionary"]}
+        mentioned = set()
+        for v in m["dictionary"].values():
+            mentioned |= {norm(re.sub(r"^\d*\s*", "", x).strip()) for x in re.split(r"[+|\[\]{}()=]", re.sub(r"\*[^*]*\*", "", v)) if x.strip()}
+        names = {norm(f.get("name", "")) for d in m["diagrams"] for f in d["flows"] if f.get("name")}
+        names |= {norm(v) for v in m["stores"].values()}
+        for d in m["diagrams"]:
+            for f in d["flows"]:
+                n_ = norm(f.get("name", ""))
+                if n_ and n_ not in dic and n_ not in mentioned and kind(m, d, f["from"]) != "store" and kind(m, d, f["to"]) != "store":
+                    add("info", "D01", diagram_title(m, d), f"flow '{f['name']}' has no data dictionary entry")
+                    dic.add(n_)
+        for sid, sn in m["stores"].items():
+            if norm(sn) not in dic:
+                add("info", "D03", "dictionary", f"store '{sid} {sn}' has no dictionary entry (Store = {{record fields}})")
+        for k in m["dictionary"]:
+            if norm(k) not in names and norm(k) not in mentioned:
+                add("info", "D02", "dictionary", f"entry '{k}' is not used by any flow or store (typo, or renamed flow?)")
+
+    # ---- balancing: each child diagram against its parent
+    for d in m["diagrams"]:
+        P = d["expands"]
+        if P is None or P not in all_proc: continue
+        parent = all_proc[P]
+        W = diagram_title(m, d)
+        pflows = [f for f in parent["flows"] if P in (f["from"], f["to"])]
+        cprocs = set(d["processes"])
+        cflows = [f for f in d["flows"] if (f["from"] in cprocs) != (f["to"] in cprocs)]
+        def ext(f): return f["to"] if f["from"] in cprocs or f["from"] == P else f["from"]
+        def dirn(f, inside): return "in" if f["to"] in inside else "out"
+        parent_ext = {}
+        for f in pflows:
+            for nm in split_bundle(f.get("name", "")):
+                parent_ext.setdefault((ext(f), dirn(f, {P})), []).append(nm)
+        child_ext = {}
+        for f in cflows:
+            child_ext.setdefault((ext(f), dirn(f, cprocs)), []).append(f.get("name", ""))
+        for (x, dr), pnames in parent_ext.items():
+            if kind(m, d, x) == "store" and parent["expands"] is None:
+                continue                                           # already reported as R10
+            if kind(m, d, x) == "store" and (x, dr) not in child_ext:
+                add("warn", "B04", W, f"parent shows {disp_pid(P)} {'reading' if dr=='in' else 'writing'} store '{label(m,x)}', this diagram does not")
+                continue
+            cnames = child_ext.get((x, dr), [])
+            for pn in pnames:
+                comps = components(m, pn)
+                if not any(norm(cn) in comps or any(norm(b) in comps for b in split_bundle(cn)) for cn in cnames):
+                    arrow = f"{label(m,x)} -> {disp_pid(P)}" if dr == "in" else f"{disp_pid(P)} -> {label(m,x)}"
+                    add("error", "B01", W, f"unbalanced: parent flow '{pn}' ({arrow}) is missing here (or split into parts the data dictionary does not define)")
+        reported = set()
+        for (x, dr), cnames in child_ext.items():
+            if kind(m, d, x) == "store":
+                if x in reported: continue
+                reported.add(x)
+                if P == "0" or any(k[0] == x for k in parent_ext):
+                    continue                     # all stores are inside the system / parent shows this store
+                others = sorted(q for q in store_in.get(x, set()) | store_out.get(x, set())
+                                if q in all_proc and not descends(q, P))
+                if others:
+                    add("error", "B05", W, f"store '{label(m,x)}' is also used by {', '.join(disp_pid(o) for o in others)}, "
+                        f"so the parent diagram must show it connected to {disp_pid(P)}")
+                else:
+                    add("info", "B05", W, f"store '{label(m,x)}' is local to {disp_pid(P)} (first appears here) - correct if nothing else uses it")
+                continue
+            if (x, dr) not in parent_ext:
+                for cn in cnames:
+                    arrow = f"{label(m,x)} -> ..." if dr == "in" else f"... -> {label(m,x)}"
+                    where_ = "the context diagram does not show" if parent["expands"] is None else f"the parent diagram does not show for {disp_pid(P)}"
+                    add("error", "B02", W, f"unbalanced: new external flow '{cn}' ({arrow}) that {where_}")
+                continue
+            pcomps = set().union(*(components(m, pn) for pn in parent_ext[(x, dr)]))
+            for cn in cnames:
+                if norm(cn) not in pcomps and not all(norm(b) in pcomps for b in split_bundle(cn)):
+                    add("error", "B03", W, f"unbalanced: flow '{cn}' ({label(m,x)}) matches none of the parent's flows with {label(m,x)} "
+                        f"('{' / '.join(parent_ext[(x, dr)])}'): add it to the parent, or define it as part of one of them in the dictionary")
+    order = {"error": 0, "warn": 1, "info": 2}
+    issues.sort(key=lambda i: order[i["severity"]])
+    return issues
+
+def print_report(m, issues):
+    print(f"DFD check: {m.get('system', '?')}  ({len(m['diagrams'])} diagrams, "
+          f"{len(m['entities'])} entities, {len(m['stores'])} stores)")
+    if not issues:
+        print("No problems found by the automatic rules. Still review names, missing events and data content by eye.")
+        return
+    cur = None
+    for i in issues:
+        if i["severity"] != cur:
+            cur = i["severity"]; print(f"\n{cur.upper()}S")
+        print(f"  [{i['code']}] {i['diagram']}: {i['message']}")
+    c = {s: sum(1 for i in issues if i["severity"] == s) for s in ("error", "warn", "info")}
+    print(f"\n{c['error']} errors, {c['warn']} warnings, {c['info']} notes. Codes are explained in references/rules.md")
+
+
+# ----------------------------------------------------------------- geometry of lower-level pages (ports + labels)
+
+LABEL_FONT = 12
+
+def label_size(text):
+    lines = text.split("\n")
+    return max(len(l) for l in lines) * LABEL_FONT * 0.56 + 10, 17 * len(lines) + 2
+
+def _box_overlap(a, b):
+    w = min(a[2], b[2]) - max(a[0], b[0]); h = min(a[3], b[3]) - max(a[1], b[1])
+    return w * h if w > 0 and h > 0 else 0
+
+def _seg_box(p, q, box):
+    """Does segment p-q touch the box (x1, y1, x2, y2)? Liang-Barsky clip."""
+    x1, y1, x2, y2 = box
+    dx, dy = q[0] - p[0], q[1] - p[1]
+    t0, t1 = 0.0, 1.0
+    for pv, qv in ((-dx, p[0] - x1), (dx, x2 - p[0]), (-dy, p[1] - y1), (dy, y2 - p[1])):
+        if pv == 0:
+            if qv < 0: return False
+        else:
+            r = qv / pv
+            if pv < 0: t0 = max(t0, r)
+            else: t1 = min(t1, r)
+            if t0 > t1: return False
+    return True
+
+def _dist_seg(pt, p, q):
+    dx, dy = q[0] - p[0], q[1] - p[1]
+    L2 = dx * dx + dy * dy or 1
+    t = max(0, min(1, ((pt[0] - p[0]) * dx + (pt[1] - p[1]) * dy) / L2))
+    return math.hypot(pt[0] - p[0] - t * dx, pt[1] - p[1] - t * dy)
+
+def page_geometry(m, d, pos, flows):
+    """Exact port points for every flow (parallel flows as straight lanes) and a label position chosen so that
+    labels do not cover shapes, other labels or other flows. Returns one dict per flow."""
+    def round_(x): return kind(m, d, base(x)) == "process" and m.get("notation", "yourdon") != "gane-sarson"
+    groups = {}
+    for f in flows:
+        if f["from"] in pos and f["to"] in pos:
+            groups.setdefault(frozenset((f["from"], f["to"])), []).append(f)
+    edges = []
+    for fl in groups.values():
+        for k, f in enumerate(fl):
+            a, b = f["from"], f["to"]
+            ax, ay = pos[a][0] + pos[a][2] / 2, pos[a][1] + pos[a][3] / 2
+            bx, by = pos[b][0] + pos[b][2] / 2, pos[b][1] + pos[b][3] / 2
+            L = math.hypot(bx - ax, by - ay) or 1
+            ux, uy = (bx - ax) / L, (by - ay) / L
+            off = (k - (len(fl) - 1) / 2) * 32
+            s_ = 1 if sorted([a, b]) == [a, b] else -1
+            nx, ny = -uy * off * s_, ux * off * s_
+            def port(x, cx_, cy_, sign):
+                x0, y0, w0, h0 = pos[x]
+                vx, vy = ux * sign, uy * sign
+                if round_(x):
+                    r = min(w0, h0) / 2
+                    t = math.sqrt(max(r * r - off * off, 1))
+                else:
+                    ts = []
+                    if abs(vx) > 1e-9: ts.append((w0 / 2 - nx * (1 if vx > 0 else -1)) / abs(vx))
+                    if abs(vy) > 1e-9: ts.append((h0 / 2 - ny * (1 if vy > 0 else -1)) / abs(vy))
+                    t = min(t_ for t_ in ts if t_ > 0)
+                return (cx_ + nx + vx * t, cy_ + ny + vy * t)
+            p0, p1 = port(a, ax, ay, 1), port(b, bx, by, -1)
+            edges.append({"flow": f, "a": a, "b": b, "p0": p0, "p1": p1, "u": (ux, uy),
+                          "text": flow_text(f), "size": label_size(flow_text(f))})
+    shapes = {x: (b_[0] - 2, b_[1] - 2, b_[0] + b_[2] + 2, b_[1] + b_[3] + 2) for x, b_ in pos.items()}
+    roundish = {x for x in pos if round_(x)}
+    def shape_overlap(box, x):
+        sb = shapes[x]
+        if x in roundish:                                    # circle: only count it if the box really touches the disc
+            cx_, cy_, r = (sb[0] + sb[2]) / 2, (sb[1] + sb[3]) / 2, (sb[2] - sb[0]) / 2
+            qx, qy = min(max(cx_, box[0]), box[2]), min(max(cy_, box[1]), box[3])
+            if math.hypot(qx - cx_, qy - cy_) > r: return 0
+        return _box_overlap(box, sb)
+    # ---- label placement: candidates along the flow, on it or beside it; greedy, then two improvement passes
+    def candidates(e):
+        (x0, y0), (x1, y1) = e["p0"], e["p1"]
+        w, h = e["size"]
+        ux, uy = e["u"]
+        nx, ny = -uy, ux
+        ext = (w / 2) * abs(nx) + (h / 2) * abs(ny) + 3
+        out = []
+        if e["flow"].get("label_at") is not None:
+            ts = [float(e["flow"]["label_at"])]
+        else:
+            ts = [0, -0.15, 0.15, -0.3, 0.3, -0.5, 0.5]
+        for t in ts:
+            cx_, cy_ = x0 + (x1 - x0) * (t + 1) / 2, y0 + (y1 - y0) * (t + 1) / 2
+            for side, (ox, oy) in (("on", (0, 0)), ("left", (nx * ext, ny * ext)), ("right", (-nx * ext, -ny * ext))):
+                c = (cx_ + ox, cy_ + oy)
+                out.append({"t": t, "off": (ox, oy), "box": (c[0] - w / 2, c[1] - h / 2, c[0] + w / 2, c[1] + h / 2),
+                            "c": c, "side": side})
+        return out
+    def cost(e, cand, placed):
+        box = cand["box"]
+        c = 0.0
+        for x in shapes:
+            c += shape_overlap(box, x) * 6
+        for o in placed:
+            if o is not e and "lab" in o: c += _box_overlap(box, o["lab"]["box"]) * 4
+        for o in edges:
+            if o is e: continue
+            if _seg_box(o["p0"], o["p1"], box): c += 260
+        own = _dist_seg(cand["c"], e["p0"], e["p1"])
+        nearest_other = min((_dist_seg(cand["c"], o["p0"], o["p1"]) for o in edges if o is not e), default=1e9)
+        if nearest_other < own: c += 300                       # label would read as another flow's
+        c += abs(cand["t"]) * 18 + (0 if cand["side"] == "on" else 6)
+        return c
+    for e in edges: e["cands"] = candidates(e)
+    for e in edges: e["_shape_overlap"] = shape_overlap
+    order = sorted(edges, key=lambda e: math.hypot(e["p1"][0] - e["p0"][0], e["p1"][1] - e["p0"][1]))
+    placed = []
+    for e in order:
+        e["lab"] = min(e["cands"], key=lambda cd: cost(e, cd, placed)); placed.append(e)
+    for _ in range(3):
+        changed = False
+        for e in order:
+            best = min(e["cands"], key=lambda cd: cost(e, cd, edges))
+            if best is not e["lab"]: e["lab"] = best; changed = True
+        if not changed: break
+    return edges
+
+def page_metrics(edges, pos):
+    """Readability numbers for one page (research/05, 07): lower is better except min_angle."""
+    shapes = {x: (b_[0] + 3, b_[1] + 3, b_[0] + b_[2] - 3, b_[1] + b_[3] - 3) for x, b_ in pos.items()}
+    crossings, angles = 0, []
+    for i, e in enumerate(edges):
+        for o in edges[i + 1:]:
+            if {e["a"], e["b"]} & {o["a"], o["b"]}: continue
+            if _seg_cross(e["p0"], e["p1"], o["p0"], o["p1"]):
+                crossings += 1
+                cosang = abs(e["u"][0] * o["u"][0] + e["u"][1] * o["u"][1])
+                angles.append(round(math.degrees(math.acos(min(1, cosang)))))
+    through = sum(1 for e in edges for x, sb in shapes.items() if x not in (e["a"], e["b"]) and _seg_box(e["p0"], e["p1"], sb))
+    lab_lab = sum(1 for i, e in enumerate(edges) for o in edges[i + 1:] if _box_overlap(e["lab"]["box"], o["lab"]["box"]) > 20)
+    lab_shape = sum(1 for e in edges for x in pos if e["_shape_overlap"](e["lab"]["box"], x) > 20)
+    lab_line = sum(1 for e in edges for o in edges if o is not e and _seg_box(o["p0"], o["p1"], e["lab"]["box"]))
+    lengths = [math.hypot(e["p1"][0] - e["p0"][0], e["p1"][1] - e["p0"][1]) for e in edges]
+    mean = sum(lengths) / len(lengths) if lengths else 0
+    cv = (sum((l - mean) ** 2 for l in lengths) / len(lengths)) ** 0.5 / mean if mean else 0
+    return {"flows": len(edges), "crossings": crossings, "min_crossing_angle": min(angles) if angles else None,
+            "lines_through_shapes": through, "label_overlaps": lab_lab, "labels_on_shapes": lab_shape,
+            "labels_on_other_lines": lab_line, "length_cv": round(cv, 2), "longest_flow": round(max(lengths or [0]))}
+
+# ----------------------------------------------------------------- draw.io output
+
+def flow_tags(f):
+    """Optional engineer-mode annotations: data class, protocol, auth, encryption."""
+    tags = [str(f[k]) for k in ("data", "protocol", "auth") if f.get(k)]
+    if f.get("encrypted") is False: tags.append("plaintext")
+    return tags
+
+def flow_text(f, sep="\n"):
+    t = flow_tags(f)
+    return (f.get("name", "") + (sep + "[" + " · ".join(t) + "]" if t else "")).strip()
+
+STYLE = {
+    "yourdon": {
+        "process": "ellipse;whiteSpace=wrap;html=1;aspect=fixed;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=13;",
+        "entity": "rounded=0;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=13;fontStyle=1;",
+        "store": "shape=partialRectangle;whiteSpace=wrap;html=1;left=0;right=0;top=1;bottom=1;fillColor=none;fontSize=13;",
+    },
+    "gane-sarson": {
+        "process": "rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=12;verticalAlign=top;",
+        "entity": "rounded=0;whiteSpace=wrap;html=1;shadow=1;fillColor=#f5f5f5;strokeColor=#666666;fontSize=13;fontStyle=1;",
+        "store": "shape=partialRectangle;whiteSpace=wrap;html=1;right=0;fillColor=none;fontSize=13;align=left;spacingLeft=6;",
+    },
+}
+OFFPAGE = "rounded=1;dashed=1;whiteSpace=wrap;html=1;fillColor=none;strokeColor=#999999;fontColor=#666666;fontSize=11;"
+EDGE = "endArrow=block;endFill=1;html=1;fontSize=12;labelBackgroundColor=#ffffff;curved=0;"
+BOUNDARY = ("rounded=1;arcSize=4;dashed=1;dashPattern=8 6;strokeColor=#b85450;strokeWidth=2;fillColor=none;html=1;"
+            "verticalAlign=top;align=left;spacingLeft=8;fontColor=#b85450;fontStyle=2;container=0;")
+TITLE = "text;html=1;align=left;verticalAlign=top;fontSize=16;fontStyle=1;"
+
+DUP_AFTER = 4          # an entity linked to more processes than this gets duplicated on the page
+
+def pin_copies(m, d):
+    """With manual "positions", copies are the keys 'ID#k'; each flow goes to the copy nearest its other end."""
+    P = d["positions"]
+    def centre(x):
+        w, h = size(m, d, x); return P[x][0] + w / 2, P[x][1] + h / 2
+    def pick(e, other):
+        cands = [k for k in P if k.split("#")[0] == e]
+        if len(cands) < 2 or other not in P: return e if e in P else (cands[0] if cands else e)
+        ox, oy = centre(other)
+        return min(cands, key=lambda k: math.hypot(centre(k)[0] - ox, centre(k)[1] - oy))
+    out = []
+    for f in d["flows"]:
+        g = dict(f)
+        g["from"] = pick(f["from"], f["to"]); g["to"] = pick(f["to"], g["from"] if g["from"] in P else f["from"])
+        out.append(g)
+    return out
+
+def split_heavy(m, d):
+    """Duplicate busy entities (classic DFD convention: copies marked with *) so lines do not cross the page.
+    Returns a new flow list whose ends may be 'ID#k' copies."""
+    if d["expands"] is None:
+        return d["flows"]
+    nbrs = {}
+    for f in d["flows"]:
+        for x, y in ((f["from"], f["to"]), (f["to"], f["from"])):
+            if kind(m, d, x) == "entity" and y not in nbrs.setdefault(x, []):
+                nbrs[x].append(y)
+    alias = {}
+    for e, ps in nbrs.items():
+        if len(ps) > DUP_AFTER:
+            groups = math.ceil(len(ps) / 3)
+            for i, q in enumerate(sorted(ps)):
+                alias[(e, q)] = e if i * groups // len(ps) == 0 else f"{e}#{i * groups // len(ps)}"
+    out = []
+    for f in d["flows"]:
+        g = dict(f)
+        if (f["from"], f["to"]) in alias: g["from"] = alias[(f["from"], f["to"])]
+        if (f["to"], f["from"]) in alias: g["to"] = alias[(f["to"], f["from"])]
+        out.append(g)
+    return out
+
+def base(x): return x.split("#")[0]
+
+def size(m, d, x):  # noqa
+    k = kind(m, d, base(x))
+    if k == "process":
+        if m.get("notation") == "gane-sarson": return (190, 130) if d["expands"] is None else (150, 100)
+        return (180, 180) if d["expands"] is None else (130, 130)
+    if k == "store": return (200, 44)
+    if k == "offpage": return (160, 50)
+    return (140, 70)
+
+def layout(m, d, flows):
+    """Return {id: (x, y, w, h)}. A diagram's "positions" ({id: [x, y]}, top-left) win over the automatic layout."""
+    if d.get("positions"):
+        pos = {}
+        for x, (px, py) in d["positions"].items():
+            w, h = size(m, d, x); pos[x] = (px, py, w, h)
+        missing = {f[k] for f in flows for k in ("from", "to")} - set(pos)
+        if missing: raise SystemExit(f"positions: no position for {', '.join(sorted(missing))} on '{diagram_title(m, d)}'")
+        return pos
+    procs = list(d["processes"])
+    used = []
+    for f in flows:
+        for x in (f["from"], f["to"]):
+            if x not in used and x not in d["processes"]: used.append(x)
+    pos = {}
+    if d["expands"] is None and len(procs) == 1:          # context: entities in two columns, busiest first
+        cnt = {e: sum(1 for f in flows if e in (f["from"], f["to"])) for e in used}
+        groups = {}
+        for e in sorted(used, key=lambda e: -cnt[e]):
+            groups.setdefault((zone_of(m, e) or "") if m.get("boundaries") else e, []).append(e)
+        cols = [[], []]; load = [0, 0]
+        for g in sorted(groups.values(), key=lambda g: -sum(cnt[e] for e in g)):   # a zone stays in one column
+            i = 0 if load[0] <= load[1] else 1
+            cols[i] += g; load[i] += sum(max(cnt[e], 2) for e in g) + (1 if m.get("boundaries") else 0)
+        H = max(load) * 46 + 120
+        cx = 560
+        pos[procs[0]] = (cx - 90, 80 + H / 2 - 90, 180, 180)
+        for i, col in enumerate(cols):
+            y = 80 + (H - sum(max(cnt[e], 2) * 46 for e in col)) / 2
+            prev = None
+            for e in col:
+                if prev is not None and zone_of(m, e) != zone_of(m, prev): y += 60     # room for boundary boxes
+                prev = e
+                h = max(70, cnt[e] * 40)
+                span = max(cnt[e], 2) * 46
+                pos[e] = ((60 if i == 0 else cx + 380), y + (span - h) / 2, 160, h)
+                y += span
+        return pos
+    # first guess: processes on a grid, entities on the sides, stores below, other processes on top
+    cols = 1 if len(procs) <= 2 else 2 if len(procs) <= 6 else 3
+    P = {}
+    for i, p in enumerate(procs):
+        r, c = divmod(i, cols); P[p] = [420 + c * 300, 220 + r * 260]
+    ents = [x for x in used if kind(m, d, base(x)) == "entity"]
+    for i, e in enumerate(ents): P[e] = [60 if i % 2 == 0 else 420 + cols * 300 + 100, 200 + (i // 2) * 200]
+    sts = [x for x in used if kind(m, d, base(x)) == "store"]
+    rows = math.ceil(len(procs) / cols)
+    for i, s_ in enumerate(sts): P[s_] = [300 + i * 260, 220 + rows * 260 + (i % 2) * 90]
+    for i, o in enumerate(x for x in used if kind(m, d, base(x)) == "offpage"): P[o] = [420 + i * 220, 40]
+    nodes = list(P)
+    W = {n: size(m, d, n) for n in nodes}
+    links = {}
+    for f in flows:
+        if f["from"] in P and f["to"] in P and f["from"] != f["to"]:
+            k = tuple(sorted((f["from"], f["to"]))); links[k] = links.get(k, 0) + 1
+    # force-directed refinement (Fruchterman-Reingold, deterministic)
+    K, T = 175.0, 120.0
+    for it in range(400):
+        disp = {n: [0.0, 0.0] for n in nodes}
+        for i, a_ in enumerate(nodes):
+            for b_ in nodes[i + 1:]:
+                dx, dy = P[a_][0] - P[b_][0], P[a_][1] - P[b_][1]
+                dist = max(math.hypot(dx, dy), 1.0)
+                rep = K * K / dist
+                if m.get("boundaries") and zone_of(m, a_) != zone_of(m, b_): rep *= 2.2
+                disp[a_][0] += dx / dist * rep; disp[a_][1] += dy / dist * rep
+                disp[b_][0] -= dx / dist * rep; disp[b_][1] -= dy / dist * rep
+        zl = list(links.items())
+        if m.get("boundaries"):
+            for i, a_ in enumerate(nodes):
+                for b_ in nodes[i + 1:]:
+                    if zone_of(m, a_) and zone_of(m, a_) == zone_of(m, b_): zl.append(((a_, b_), 0.4))
+        for (a_, b_), w in zl:
+            dx, dy = P[a_][0] - P[b_][0], P[a_][1] - P[b_][1]
+            dist = max(math.hypot(dx, dy), 1.0)
+            att = dist * dist / K * (w if w < 1 else 1 + 0.3 * (w - 1))
+            disp[a_][0] -= dx / dist * att; disp[a_][1] -= dy / dist * att
+            disp[b_][0] += dx / dist * att; disp[b_][1] += dy / dist * att
+        cx_ = sum(P[n][0] for n in nodes) / len(nodes); cy_ = sum(P[n][1] for n in nodes) / len(nodes)
+        for n in nodes:                                      # gentle gravity keeps the page compact
+            disp[n][0] -= (P[n][0] - cx_) * 0.6; disp[n][1] -= (P[n][1] - cy_) * 0.9
+        for n in nodes:
+            dx, dy = disp[n]; L = max(math.hypot(dx, dy), 1.0)
+            P[n][0] += dx / L * min(L, T); P[n][1] += dy / L * min(L, T) * 0.8
+        T = max(2.0, T * 0.985)
+    for _ in range(60):                                     # keep room between shapes for the flow labels
+        moved = False
+        for i, a_ in enumerate(nodes):
+            for b_ in nodes[i + 1:]:
+                ox = (W[a_][0] + W[b_][0]) / 2 + 120 - abs(P[a_][0] - P[b_][0])
+                oy = (W[a_][1] + W[b_][1]) / 2 + 90 - abs(P[a_][1] - P[b_][1])
+                if ox > 0 and oy > 0:
+                    moved = True
+                    if ox < oy:
+                        sgn = 1 if P[a_][0] >= P[b_][0] else -1
+                        P[a_][0] += sgn * ox / 2; P[b_][0] -= sgn * ox / 2
+                    else:
+                        sgn = 1 if P[a_][1] >= P[b_][1] else -1
+                        P[a_][1] += sgn * oy / 2; P[b_][1] -= sgn * oy / 2
+        if not moved: break
+    if m.get("boundaries"):                                 # keep other zones' shapes outside each zone box
+        for _ in range(4):
+            for zname in {zone_of(m, n) for n in nodes} - {None}:
+                mem = [n for n in nodes if zone_of(m, n) == zname]
+                x1 = min(P[n][0] - W[n][0] / 2 for n in mem) - 70; x2 = max(P[n][0] + W[n][0] / 2 for n in mem) + 70
+                y1 = min(P[n][1] - W[n][1] / 2 for n in mem) - 70; y2 = max(P[n][1] + W[n][1] / 2 for n in mem) + 70
+                for n in nodes:
+                    if zone_of(m, n) == zname: continue
+                    if x1 < P[n][0] + W[n][0] / 2 and P[n][0] - W[n][0] / 2 < x2 and y1 < P[n][1] + W[n][1] / 2 and P[n][1] - W[n][1] / 2 < y2:
+                        if P[n][0] >= (x1 + x2) / 2: P[n][0] = x2 + W[n][0] / 2 + 10
+                        else: P[n][0] = x1 - W[n][0] / 2 - 10
+    minx = min(P[n][0] - W[n][0] / 2 for n in nodes); miny = min(P[n][1] - W[n][1] / 2 for n in nodes)
+    for n in nodes:
+        w, h = W[n]
+        pos[n] = (round((P[n][0] - w / 2 - minx + 40) / 10) * 10, round((P[n][1] - h / 2 - miny + 80) / 10) * 10, w, h)
+    return pos
+
+
+LEGEND_TXT = {
+    "pt": ("Legenda", "Processo", "Entidade externa", "Depósito de dados", "Fluxo de dados", "* elemento repetido"),
+    "en": ("Key", "Process", "External entity", "Data store", "Data flow", "* element drawn twice"),
+    "ru": ("Обозначения", "Процесс", "Внешняя сущность", "Хранилище данных", "Поток данных", "* элемент повторён"),
+}
+
+def legend_cells(m, x, y, copies, notation):
+    t = LEGEND_TXT.get(m.get("lang", "pt"), LEGEND_TXT["pt"])
+    small = "fontSize=11;"
+    g = notation["process"].replace("fontSize=13;", "fontSize=9;")
+    rows = [
+        (f"text;html=1;align=left;fontStyle=1;{small}", t[0], x, y, 120, 18),
+        (g.replace("aspect=fixed;", ""), "", x, y + 24, 26, 26 if m.get("notation") != "gane-sarson" else 18),
+        (f"text;html=1;align=left;{small}", t[1], x + 34, y + 27, 130, 20),
+        (notation["entity"].replace("fontSize=13;", ""), "", x, y + 58, 26, 18),
+        (f"text;html=1;align=left;{small}", t[2], x + 34, y + 57, 130, 20),
+        (notation["store"].replace("fontSize=13;", ""), "", x, y + 86, 26, 14),
+        (f"text;html=1;align=left;{small}", t[3], x + 34, y + 83, 130, 20),
+        (f"text;html=1;align=left;{small}", t[4], x + 34, y + 109, 130, 20),
+    ]
+    if copies: rows.append((f"text;html=1;align=left;{small}", t[5], x, y + 133, 170, 20))
+    out = [f'<mxCell id="lg_box" value="" style="dfdLegend=1;rounded=0;html=1;fillColor=#ffffff;strokeColor=#bbbbbb;" vertex="1" parent="1">'
+           f'<mxGeometry x="{x - 8}" y="{y - 6}" width="182" height="{162 if copies else 140}" as="geometry"/></mxCell>']
+    for i, (st, v, a, b, w, h) in enumerate(rows):
+        out.append(f'<mxCell id="lg{i}" value="{xesc(v)}" style="dfdLegend=1;{st}" vertex="1" parent="1">'
+                   f'<mxGeometry x="{a}" y="{b}" width="{w}" height="{h}" as="geometry"/></mxCell>')
+    out.append(f'<mxCell id="lg_arrow" value="" style="dfdLegend=1;endArrow=block;endFill=1;html=1;" edge="1" parent="1">'
+               f'<mxGeometry relative="1" as="geometry"><mxPoint x="{x}" y="{y + 119}" as="sourcePoint"/>'
+               f'<mxPoint x="{x + 26}" y="{y + 119}" as="targetPoint"/></mxGeometry></mxCell>')
+    return out
+
+def to_drawio(m):
+    notation = STYLE.get(m.get("notation", "yourdon"), STYLE["yourdon"])
+    out = ['<mxfile host="dfd.py" type="device">']
+    for di, d in enumerate(m["diagrams"]):
+        title = diagram_title(m, d)
+        flows = pin_copies(m, d) if d.get("positions") else split_heavy(m, d)
+        pos = layout(m, d, flows)
+        copies = any("#" in x for x in pos)
+        cells = ['<mxCell id="0"/>', '<mxCell id="1" parent="0"/>',
+                 f'<mxCell id="t" value="{xesc(title, {chr(34): "&quot;"})}" style="{TITLE}" vertex="1" parent="1">'
+                 f'<mxGeometry x="40" y="20" width="600" height="30" as="geometry"/></mxCell>']
+        def cid(x): return "n_" + re.sub(r"\W", "_", x)
+        for bi, bd in enumerate(m.get("boundaries", [])):
+            boxes = [pos[x] for x in pos if zone_of(m, x) == bd.get("name")]
+            if not boxes: continue
+            x1 = min(b[0] for b in boxes) - 30; y1 = min(b[1] for b in boxes) - 40
+            x2 = max(b[0] + b[2] for b in boxes) + 30; y2 = max(b[1] + b[3] for b in boxes) + 25
+            cells.append(f'<mxCell id="tb{bi}" value="{xesc(bd.get("name", "trust boundary"))}" style="{BOUNDARY}" vertex="1" parent="1">'
+                         f'<mxGeometry x="{x1:.0f}" y="{y1:.0f}" width="{x2-x1:.0f}" height="{y2-y1:.0f}" as="geometry"/></mxCell>')
+        for x, (px, py, w, h) in pos.items():
+            k = kind(m, d, base(x)); dup = x != base(x) or any(y.startswith(x + "#") for y in pos)
+            x0 = x; x = base(x)
+            if k == "process":
+                nm = d["processes"][x]
+                val = (f"<b>{disp_pid(x)}</b><hr>{html.escape(nm)}" if m.get("notation") == "gane-sarson"
+                       else (f"<b>{disp_pid(x)}</b><br>{html.escape(nm)}" if x != "0" or d["expands"] is not None
+                             else html.escape(nm)))
+                st = notation["process"]
+            elif k == "entity":
+                val, st = html.escape(m["entities"][x]) + (" *" if dup else ""), notation["entity"]
+            elif k == "store":
+                val = (f"<b>{html.escape(x)}</b>&nbsp;&nbsp;|&nbsp;&nbsp;{html.escape(m['stores'][x])}"
+                       if m.get("notation") == "gane-sarson" else f"{html.escape(x)} {html.escape(m['stores'][x])}")
+                if dup: val += " *"
+                st = notation["store"]
+            else:
+                val, st = html.escape(label(m, x)), OFFPAGE
+            cells.append(f'<mxCell id="{cid(x0)}" value="{xesc(val, {chr(34): "&quot;"})}" style="{st}" vertex="1" parent="1">'
+                         f'<mxGeometry x="{px:.0f}" y="{py:.0f}" width="{w}" height="{h}" as="geometry"/></mxCell>')
+        if d["expands"] is not None:                    # lower levels: exact ports + placed labels
+            geo = page_geometry(m, d, pos, flows)
+            d["_metrics"] = page_metrics(geo, pos)
+            for ei, e in enumerate(geo, 1):
+                f = e["flow"]; a, b = e["a"], e["b"]
+                (x0, y0), (x1, y1) = e["p0"], e["p1"]
+                pa, pb = pos[a], pos[b]
+                port_style = (f"exitX={(x0 - pa[0]) / pa[2]:.3f};exitY={(y0 - pa[1]) / pa[3]:.3f};exitDx=0;exitDy=0;exitPerimeter=0;"
+                              f"entryX={(x1 - pb[0]) / pb[2]:.3f};entryY={(y1 - pb[1]) / pb[3]:.3f};entryDx=0;entryDy=0;entryPerimeter=0;")
+                st_e = EDGE + port_style + ("strokeColor=#b85450;" if crosses(m, f) else "")
+                lab = e["lab"]
+                val = xesc(e["text"], {chr(34): "&quot;"}).replace("\n", "&#10;")
+                cells.append(f'<mxCell id="e{ei}" value="{val}" style="{st_e}" edge="1" parent="1" source="{cid(a)}" target="{cid(b)}">'
+                             f'<mxGeometry x="{lab["t"]:.2f}" relative="1" as="geometry">'
+                             f'<mxPoint x="{lab["off"][0]:.0f}" y="{lab["off"][1]:.0f}" as="offset"/></mxGeometry></mxCell>')
+        else:
+            groups = {}
+            for f in flows:
+                groups.setdefault(frozenset((f["from"], f["to"])), []).append(f)
+            cid_of = {v: k for k, v in pos.items()}
+            def is_round(x):
+                return kind(m, d, x) == "process" and m.get("notation", "yourdon") != "gane-sarson"
+            ei = 0
+            for pair, fl in groups.items():
+                for k, f in enumerate(fl):
+                    a, b = f["from"], f["to"]
+                    if a not in pos or b not in pos: continue
+                    ax, ay = pos[a][0] + pos[a][2] / 2, pos[a][1] + pos[a][3] / 2
+                    bx, by = pos[b][0] + pos[b][2] / 2, pos[b][1] + pos[b][3] / 2
+                    pts = ""
+                    stagger = None; port_style = ""; side = None
+                    if len(fl) > 1 and d["expands"] is None:         # context: fan the flows apart
+                        horiz = abs(bx - ax) >= abs(by - ay)
+                        gap = 30 if horiz else max(len(g.get("name", "")) for g in fl) * 6.5 + 16
+                        off = (k - (len(fl) - 1) / 2) * gap
+                        sx, sy = sorted([a, b]) == [a, b] and (1, 1) or (-1, -1)
+                        dx, dy = bx - ax, by - ay
+                        L = math.hypot(dx, dy) or 1
+                        mx, my = (ax + bx) / 2 - dy / L * off * sx, (ay + by) / 2 + dx / L * off * sy
+                        pts = f'<Array as="points"><mxPoint x="{mx:.0f}" y="{my:.0f}"/></Array>'
+                    elif len(fl) > 1:                                # lower levels: straight parallel lanes, exact ports
+                        off = (k - (len(fl) - 1) / 2) * 22
+                        s_ = 1 if sorted([a, b]) == [a, b] else -1
+                        dx, dy = bx - ax, by - ay
+                        L = math.hypot(dx, dy) or 1
+                        ux, uy = dx / L, dy / L
+                        nx, ny = -uy * off * s_, ux * off * s_
+                        def port(cx_, cy_, box, sign):
+                            """Where the lane (offset by n) leaves the shape centred at (cx_, cy_), going sign*u."""
+                            x0, y0, w0, h0 = box
+                            vx, vy = ux * sign, uy * sign
+                            if is_round(base(cid_of[box])):
+                                r = min(w0, h0) / 2
+                                t = math.sqrt(max(r * r - off * off, 1))
+                            else:
+                                ts = []
+                                if abs(vx) > 1e-9: ts.append((w0 / 2 - nx * (1 if vx > 0 else -1)) / abs(vx))
+                                if abs(vy) > 1e-9: ts.append((h0 / 2 - ny * (1 if vy > 0 else -1)) / abs(vy))
+                                t = min(t_ for t_ in ts if t_ > 0)
+                            px_, py_ = cx_ + nx + vx * t, cy_ + ny + vy * t
+                            return (px_ - x0) / w0, (py_ - y0) / h0
+                        ex_, ey_ = port(ax, ay, pos[a], 1)
+                        nx_, ny_ = port(bx, by, pos[b], -1)
+                        port_style = (f"exitX={ex_:.3f};exitY={ey_:.3f};exitDx=0;exitDy=0;exitPerimeter=0;"
+                                      f"entryX={nx_:.3f};entryY={ny_:.3f};entryDx=0;entryDy=0;entryPerimeter=0;")
+                        spread = [-0.3, 0.3] if len(fl) == 2 else [-0.35 + i * (0.7 / (len(fl) - 1)) for i in range(len(fl))]
+                        stagger = spread[k] if k < len(spread) else 0
+                        if s_ < 0: stagger = -stagger                  # measure along the pair's own direction
+                        if abs(dx) > abs(dy) * 1.2: stagger = None     # side-by-side lanes already separate the labels
+                        if off and len(fl) == 2:                       # outer lane: put the label beside its own line
+                            lw = len(f.get("name", "")) * 6.2 + 10
+                            nl = math.hypot(nx, ny) or 1
+                            dist = (lw / 2 + 6) if abs(uy) >= abs(ux) else 12
+                            side = (nx / nl * dist, ny / nl * dist)
+                            stagger = None
+                    ei += 1
+                    val = xesc(flow_text(f), {chr(34): "&quot;"}).replace("\n", "&#10;")
+                    st_e = EDGE + port_style + ("strokeColor=#b85450;" if crosses(m, f) else "")
+                    lx = ""
+                    if f.get("label_at") is not None:                    # -1 = at the source, 0 = middle, 1 = at the target
+                        lx = f' x="{float(f["label_at"]):.2f}"'
+                    elif stagger is not None:
+                        lx = f' x="{stagger:.2f}"'
+                    elif d["expands"] is None and not pts:                 # context: labels where the lines spread out
+                        lx = ' x="-0.35"' if kind(m, d, base(a)) == "entity" else ' x="0.35"'
+                    offs = f'<mxPoint x="{side[0]:.0f}" y="{side[1]:.0f}" as="offset"/>' if side else ""
+                    if side: st_e += "labelBackgroundColor=none;"
+                    cells.append(f'<mxCell id="e{ei}" value="{val}" style="{st_e}" edge="1" parent="1" source="{cid(a)}" target="{cid(b)}">'
+                                 f'<mxGeometry{lx} relative="1" as="geometry">{pts}{offs}</mxGeometry></mxCell>')
+        if pos and m.get("legend", True):                  # key + version line (C4 / Azure diagram guidance)
+            right = max(b_[0] + b_[2] for b_ in pos.values())
+            bottom = max(b_[1] + b_[3] for b_ in pos.values())
+            cells += legend_cells(m, round(right + 60), 90, copies, notation)
+            stamp = m.get("version") or ""
+            foot = " · ".join(x for x in (m.get("system", ""), title, stamp) if x)
+            cells.append(f'<mxCell id="foot" value="{xesc(foot)}" style="dfdLegend=1;text;html=1;align=left;fontSize=10;fontColor=#777777;" '
+                         f'vertex="1" parent="1"><mxGeometry x="40" y="{round(bottom + 30)}" width="700" height="18" as="geometry"/></mxCell>')
+        if copies and not m.get("legend", True):
+            note = {"pt": "* elemento repetido para evitar cruzamentos", "en": "* element drawn more than once to avoid crossing lines",
+                    "ru": "* элемент нарисован повторно, чтобы линии не пересекались"}[m.get("lang", "pt") if m.get("lang") in ("pt", "en", "ru") else "pt"]
+            cells.append(f'<mxCell id="dupnote" value="{xesc(note)}" style="text;html=1;align=left;fontSize=11;fontColor=#666666;" '
+                         f'vertex="1" parent="1"><mxGeometry x="40" y="50" width="420" height="20" as="geometry"/></mxCell>')
+        out.append(f'<diagram id="p{di}" name="{xesc(title, {chr(34): "&quot;"})}"><mxGraphModel dx="1200" dy="800" grid="1" gridSize="10" '
+                   f'guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1169" '
+                   f'pageHeight="827" math="0" shadow="0"><root>' + "".join(cells) + '</root></mxGraphModel></diagram>')
+    out.append("</mxfile>")
+    return "\n".join(out)
+
+def zone(m, x):
+    for b in m.get("boundaries", []):
+        if x in b.get("members", []): return b.get("name")
+    return None
+
+def crosses(m, f):
+    """True when a flow crosses a trust boundary (only if the model declares boundaries)."""
+    return bool(m.get("boundaries")) and zone_of(m, f["from"]) != zone_of(m, f["to"])
+
+# ----------------------------------------------------------------- tables for reports and reviews
+
+def to_tables(m):
+    out = []
+    T = {"pt": ("Dicionário de dados", "Nome", "Composição", "Tipo", "Matriz CRUD (processo × depósito)", "Processo",
+                "Lista de eventos (candidatos - confirmar)", "Evento / gatilho", "Tipo", "Resposta (processo)", "Saídas",
+                "fluxo", "depósito", "externo", "temporal ou interno?"),
+         "en": ("Data dictionary", "Name", "Composition", "Kind", "CRUD matrix (process × store)", "Process",
+                "Event list (candidates - confirm)", "Event / trigger", "Type", "Response (process)", "Outputs",
+                "flow", "store", "external", "temporal or internal?")}
+    t = T.get(m.get("lang"), T["en"] if m.get("lang") == "en" else T["pt"])
+    # dictionary
+    out += [f"## {t[0]}", "", f"| {t[1]} | {t[2]} | {t[3]} |", "|---|---|---|"]
+    names = {}
+    for d in m["diagrams"]:
+        for f in d["flows"]:
+            if f.get("name") and kind(m, d, f["from"]) != "store" and kind(m, d, f["to"]) != "store":
+                names.setdefault(f["name"], t[11])
+    for v in m["stores"].values(): names[v] = t[12]
+    for k in m["dictionary"]: names.setdefault(k, "")
+    for n in sorted(names, key=norm):
+        comp = next((v for k, v in m["dictionary"].items() if norm(k) == norm(n)), "?")
+        out.append(f"| {n} | {comp.replace('|', chr(92) + '|')} | {names[n]} |")
+    # CRUD
+    rw = {}
+    for d in m["diagrams"]:
+        for f in d["flows"]:
+            a, b = f["from"], f["to"]
+            if a in d["processes"] and b in m["stores"]: rw.setdefault((a, b), set()).add("W")
+            if b in d["processes"] and a in m["stores"]: rw.setdefault((b, a), set()).add("R")
+    stores = list(m["stores"])
+    procs = sorted({p for p, _ in rw}, key=lambda p: [int(x) for x in p.split(".")] if p.replace(".", "").isdigit() else [0])
+    if procs:
+        out += ["", f"## {t[4]}", "", "W = write (create/update), R = read", "",
+                "| " + t[5] + " | " + " | ".join(f"{s_} {m['stores'][s_]}" for s_ in stores) + " |",
+                "|---" * (len(stores) + 1) + "|"]
+        for p in procs:
+            out.append(f"| {label(m, p)} | " + " | ".join("".join(sorted(rw.get((p, s_), ""), reverse=True)) for s_ in stores) + " |")
+        empty = [s_ for s_ in stores if not any((p, s_) in rw for p in procs)]
+        if empty: out.append(f"\nNo process uses: {', '.join(empty)}")
+    # events
+    d0 = next((d for d in m["diagrams"] if d["expands"] == "0"), None)
+    if d0:
+        out += ["", f"## {t[6]}", "", f"| {t[7]} | {t[8]} | {t[9]} | {t[10]} |", "|---|---|---|---|"]
+        for p, nm in d0["processes"].items():
+            trig = [f"{m['entities'][f['from']]}: {f['name']}" for f in d0["flows"] if f["to"] == p and f["from"] in m["entities"]]
+            outs = [f"{f['name']} → {m['entities'][f['to']]}" for f in d0["flows"] if f["from"] == p and f["to"] in m["entities"]]
+            typ = t[13] if trig else t[14]
+            out.append(f"| {'; '.join(trig) or '—'} | {typ} | {disp_pid(p)} {nm} | {'; '.join(outs) or '—'} |")
+    return "\n".join(out) + "\n"
+
+STRIDE = {"entity": "S R", "process": "S T R I D E", "store": "T R I D", "flow": "T I D"}
+
+def to_stride(m):
+    """Threat-model worksheet: every element + flows crossing trust boundaries (engineer mode)."""
+    out = ["| # | Element | Kind | Zone | STRIDE to consider | Threat | Mitigation | Owner / work item |", "|---|---|---|---|---|---|---|---|"]
+    i = 0
+    for e, n in m["entities"].items():
+        i += 1; out.append(f"| {i} | {n} | entity | {zone(m, e) or '-'} | {STRIDE['entity']} | | | |")
+    leaf = {}
+    for d in m["diagrams"]:
+        for p, n in d["processes"].items():
+            if not any(o["expands"] == p for o in m["diagrams"]): leaf[p] = n
+    for p, n in leaf.items():
+        i += 1; out.append(f"| {i} | {disp_pid(p)} {n} | process | {zone(m, p) or '-'} | {STRIDE['process']} | | | |")
+    for s_, n in m["stores"].items():
+        i += 1; out.append(f"| {i} | {s_} {n} | store | {zone(m, s_) or '-'} | {STRIDE['store']} | | | |")
+    seen = set()
+    for d in m["diagrams"]:
+        for f in d["flows"]:
+            key = (f["from"], f["to"], f.get("name"))
+            if key in seen or not crosses(m, f): continue
+            seen.add(key); i += 1
+            out.append(f"| {i} | {label(m, f['from'])} → {label(m, f['to'])}: {flow_text(f, ' ')} | flow (crosses boundary) | "
+                       f"| {STRIDE['flow']} | | | |")
+    if not m.get("boundaries"):
+        out.append("\nNo trust boundaries declared: add \"boundaries\" to the model to list the flows that cross them.")
+    return "\n".join(out) + "\n"
+
+# ----------------------------------------------------------------- mermaid output
+
+def to_mermaid(m):
+    parts = []
+    def mid(x): return re.sub(r"\W", "_", x) if not x[0].isdigit() else "P" + re.sub(r"\W", "_", x)
+    def q(s): return s.replace('"', "'")
+    for d in m["diagrams"]:
+        lines = [f"### {diagram_title(m, d)}", "", "```mermaid", "flowchart LR"]
+        used = []
+        for f in d["flows"]:
+            for x in (f["from"], f["to"]):
+                if x not in used: used.append(x)
+        nodes = list(d["processes"]) + [u for u in used if u not in d["processes"]]
+        for bi, bd in enumerate(m.get("boundaries", [])):
+            mem = [x for x in nodes if x in bd.get("members", [])]
+            if mem:
+                lines.append(f'    subgraph TB{bi}["{q(bd.get("name", "trust boundary"))}"]')
+                lines += [f"        {mid(x)}" for x in mem]
+                lines.append("    end")
+                lines.append(f"    style TB{bi} fill:none,stroke:#b85450,stroke-dasharray:6 4")
+        for x in nodes:
+            k = kind(m, d, x)
+            if k == "process":
+                txt = d["processes"][x] if d["expands"] is None else f"{disp_pid(x)} {d['processes'][x]}"
+                lines.append(f'    {mid(x)}(("{q(txt)}"))')
+            elif k == "entity": lines.append(f'    {mid(x)}["{q(m["entities"][x])}"]')
+            elif k == "store": lines.append(f'    {mid(x)}[("{q(x + " " + m["stores"][x])}")]')
+            elif k == "offpage": lines.append(f'    {mid(x)}{{{{"{q(label(m, x))}"}}}}')
+        for f in d["flows"]:
+            nm = flow_text(f, " ")
+            lines.append(f'    {mid(f["from"])} -->|"{q(nm)}"| {mid(f["to"])}' if nm else f'    {mid(f["from"])} --> {mid(f["to"])}')
+        lines += ["```", ""]
+        parts.append("\n".join(lines))
+    return "\n".join(parts)
+
+# ----------------------------------------------------------------- draw.io import
+
+def read_pages(path):
+    tree = ET.parse(path)
+    root = tree.getroot()
+    if root.tag == "mxGraphModel":
+        return [("Page-1", root)]
+    pages = []
+    for dg in root.iter("diagram"):
+        gm = dg.find("mxGraphModel")
+        if gm is None and (dg.text or "").strip():
+            raw = zlib.decompress(base64.b64decode(dg.text.strip()), -15).decode("utf-8")
+            gm = ET.fromstring(urllib.parse.unquote(raw))
+        if gm is not None:
+            pages.append((dg.get("name", f"Page-{len(pages)+1}"), gm))
+    return pages
+
+def classify(style, value):
+    s = style or ""
+    if s.startswith("edgeLabel"): return "edgelabel"
+    if s.startswith("text;") or "strokeColor=none" in s and "fillColor=none" in s: return "text"
+    if any(k in s for k in ("partialRectangle", "datastore", "dataStorage", "cylinder", "shape=table", "internalStorage")):
+        return "store"
+    if "rhombus" in s or "shape=hexagon" in s: return "flowchart"
+    if "ellipse" in s or "shape=process" in s or "doubleEllipse" in s: return "process"
+    if "swimlane" in s or "shape=umlLifeline" in s: return "process"
+    if "rounded=1" in s and re.match(r"^\s*(P?\d+(\.\d+)*)", value or ""): return "process"
+    return "entity"
+
+PID = re.compile(r"^\s*P?(\d+(?:\.\d+)*)\.?\s*[-:–]?\s*(.*)$", re.S)
+
+def import_drawio(paths):
+    notes = []
+    m = {"system": "", "lang": "pt", "levels": "context-is-0", "notation": "yourdon",
+         "entities": {}, "stores": {}, "dictionary": {}, "diagrams": []}
+    ent_by_name, store_by_name = {}, {}
+    pages = []
+    for p in paths:
+        for name, gm in read_pages(p):
+            pages.append((f"{p.split('/')[-1]}:{name}", gm))
+    for pi, (pname, gm) in enumerate(pages):
+        cells = {c.get("id"): c for c in gm.iter("mxCell")}
+        geo = {}
+        for cid, c in cells.items():
+            g = c.find("mxGeometry")
+            if g is not None and c.get("vertex") == "1":
+                geo[cid] = tuple(float(g.get(k, 0)) for k in ("x", "y", "width", "height"))
+        verts, texts, edges, elabels = {}, {}, {}, {}
+        for cid, c in cells.items():
+            if "dfdLegend=1" in (c.get("style") or ""): continue      # key/footer written by this script
+            val = strip_html(c.get("value", ""))
+            if c.get("edge") == "1":
+                edges[cid] = c
+            elif c.get("vertex") == "1":
+                k = classify(c.get("style"), val)
+                if k == "edgelabel" or (c.get("parent") in cells and cells[c.get("parent")].get("edge") == "1"):
+                    elabels.setdefault(c.get("parent"), []).append(val)
+                elif k == "text":
+                    if val: texts[cid] = val
+                else:
+                    verts[cid] = (k, val)
+        d = {"expands": None, "processes": {}, "flows": [], "page": pname}
+        if not re.match(r"(?i)^(page|p[aá]gina)-?\s*\d+$", pname.split(":")[-1]): d["title"] = pname.split(":")[-1]
+        idmap = {}
+        procs_found = [(cid, v) for cid, (k, v) in verts.items() if k == "process"]
+        for cid, (k, v) in verts.items():
+            v1 = re.sub(r"\s+", " ", v)
+            if k == "flowchart":
+                notes.append(f"{pname}: '{v1}' is a flowchart symbol (diamond/hexagon). A DFD has no decisions - remove it")
+                continue
+            if k == "process":
+                mm = PID.match(v)
+                if mm and mm.group(2):
+                    pid, nm = mm.group(1), re.sub(r"\s+", " ", mm.group(2)).strip()
+                    if pid.endswith(".0"): pid = pid[:-2]
+                else:
+                    nm = v1
+                    pid = "0" if len(procs_found) == 1 else f"?{len(d['processes'])+1}"
+                    if len(procs_found) > 1:
+                        notes.append(f"{pname}: process '{nm}' has no number (use 1.0, 2.0... or 1.1, 1.2...)")
+                d["processes"][pid] = nm or "(no name)"
+                idmap[cid] = pid
+            elif k == "store":
+                mm = re.match(r"^\s*(D\d+|DS\d+|M\d+|T\d+)\s*[|:\-–]?\s*(.*)$", v1, re.I)
+                sid, nm = (mm.group(1).upper(), mm.group(2)) if mm else (None, v1)
+                key = norm(nm)
+                if key not in store_by_name:
+                    sid = sid or f"D{len(m['stores'])+1}"
+                    store_by_name[key] = sid; m["stores"][sid] = nm
+                idmap[cid] = store_by_name[key]
+            else:
+                v1 = re.sub(r"\s*[*~]+$", "", v1)                   # 'Cliente *' = duplicated entity
+                key = norm(v1)
+                if not key:
+                    notes.append(f"{pname}: an empty box (no text) - ignored"); continue
+                if key not in ent_by_name:
+                    eid = "E" + str(len(m["entities"]) + 1)
+                    ent_by_name[key] = eid; m["entities"][eid] = v1
+                idmap[cid] = ent_by_name[key]
+        if len(d["processes"]) == 1 and pi == 0 and "0" not in d["processes"]:
+            (old, nm), = d["processes"].items()
+            d["processes"] = {"0": nm}; idmap = {k: ("0" if v == old else v) for k, v in idmap.items()}
+        if list(d["processes"]) == ["0"]:
+            m["system"] = d["processes"]["0"]
+        else:
+            nums = [p for p in d["processes"] if not p.startswith("?")]
+            parents = {p.rsplit(".", 1)[0] if "." in p else "0" for p in nums}
+            d["expands"] = parents.pop() if len(parents) == 1 else "0"
+        used_texts = set()
+        def center(cid):
+            x, y, w, h = geo.get(cid, (0, 0, 0, 0)); return x + w / 2, y + h / 2
+        def anchor(cid, st, kx, ky):
+            """Point where the arrow leaves/enters a shape (exitX/entryX constraints), else its centre."""
+            mx, my = re.search(kx + r"=([\d.]+)", st), re.search(ky + r"=([\d.]+)", st)
+            if not (mx and my): return center(cid)
+            x, y, w, h = geo.get(cid, (0, 0, 0, 0))
+            return x + float(mx.group(1)) * w, y + float(my.group(1)) * h
+        def loose_end(e, which):
+            for pt in e.iter("mxPoint"):
+                if pt.get("as") == which: return float(pt.get("x", 0)), float(pt.get("y", 0))
+            return None
+        def nearest_shape(pt):
+            best = (1e9, None)
+            for cid in idmap:
+                x, y, w, h = geo.get(cid, (0, 0, 0, 0))
+                dx = max(x - pt[0], 0, pt[0] - x - w); dy = max(y - pt[1], 0, pt[1] - y - h)
+                best = min(best, (math.hypot(dx, dy), cid))
+            return best
+        pending = []                                   # (edge id, src, tgt, style, name, path)
+        for eid, e in edges.items():
+            st = e.get("style", "")
+            src, tgt = e.get("source"), e.get("target")
+            lbl = strip_html(e.get("value", "")) or " / ".join(x for x in elabels.get(eid, []) if x)
+            if src not in idmap or tgt not in idmap:
+                ends = "start" if src not in idmap and tgt in idmap else "end" if tgt not in idmap and src in idmap else "both ends"
+                guess = []
+                for side, which in (("src", "sourcePoint"), ("tgt", "targetPoint")):
+                    cur = src if side == "src" else tgt
+                    if cur in idmap: continue
+                    pt = loose_end(e, which)
+                    dist_, cid_ = nearest_shape(pt) if pt else (1e9, None)
+                    if cid_ and dist_ < 40:
+                        guess.append(verts[cid_][1])
+                        if side == "src": src = cid_
+                        else: tgt = cid_
+                shown = '"' + lbl + '" ' if lbl else ""
+                hint = f" (it stops {'next to' if guess else 'away from shapes'}{' ' + ', '.join(repr(g) for g in guess) if guess else ''})"
+                notes.append(f"{pname}: an arrow {shown}is not connected at its {ends}{hint}"
+                             " - drag its end onto the shape until the outline turns blue"
+                             + ("; assumed it goes there for the check" if src in idmap and tgt in idmap else ""))
+                if src not in idmap or tgt not in idmap: continue
+            pts = [(float(q.get("x", 0)), float(q.get("y", 0))) for q in e.iter("mxPoint") if q.get("as") is None]
+            path = [anchor(src, st, "exitX", "exitY")] + pts + [anchor(tgt, st, "entryX", "entryY")]
+            pending.append((eid, src, tgt, st, lbl, path))
+        def dist(t, path):
+            tx, ty = center(t); best = 1e9
+            for (x1, y1), (x2, y2) in zip(path, path[1:]):
+                L2 = (x2 - x1) ** 2 + (y2 - y1) ** 2 or 1
+                u = max(0, min(1, ((tx - x1) * (x2 - x1) + (ty - y1) * (y2 - y1)) / L2))
+                best = min(best, math.hypot(tx - x1 - u * (x2 - x1), ty - y1 - u * (y2 - y1)))
+            return best
+        names = {p_[0]: p_[4] for p_ in pending}
+        pairs = sorted((dist(t, p_[5]), p_[0], t) for p_ in pending if not p_[4] for t in texts)
+        for dd, eid, t in pairs:                       # closest label-arrow pairs first, each used once
+            if dd > 110 or names[eid] or t in used_texts: continue
+            used_texts.add(t); names[eid] = re.sub(r"\s+", " ", texts[t])
+            pe = next(p_ for p_ in pending if p_[0] == eid)
+            ends_ = f"{verts[pe[1]][1]} -> {verts[pe[2]][1]}".replace("\n", " ")
+            notes.append(f"{pname}: label '{names[eid]}' (arrow {ends_}) is a loose text box, not the arrow's own label"
+                         " - double-click the arrow and type the name there so it moves with the arrow")
+        for eid, src, tgt, st, _, path in pending:
+            name = names[eid]
+            a, b = idmap[src], idmap[tgt]
+            start = re.search(r"startArrow=(\w+)", st); end = re.search(r"endArrow=(\w+)", st)
+            has_start = start and start.group(1) != "none"; has_end = not end or end.group(1) != "none"
+            if has_start and has_end:
+                notes.append(f"{pname}: two-headed arrow '{name}' between {a} and {b} - split it into two named flows, one per direction")
+                d["flows"].append({"from": a, "to": b, "name": name}); d["flows"].append({"from": b, "to": a, "name": name})
+                continue
+            if has_start and not has_end: a, b = b, a
+            if not has_start and not has_end:
+                notes.append(f"{pname}: line without arrowhead '{name}' - a flow needs a direction")
+            d["flows"].append({"from": a, "to": b, "name": name})
+        for t, v in texts.items():
+            if t not in used_texts and len(v) < 60 and not re.search(r"(?i)\b(dfd|diagrama|n[ií]vel|level|context|контекст|уровень)\b|^\*", v):
+                notes.append(f"{pname}: free text '{re.sub(chr(10), ' ', v)}' not attached to anything (title? legend? orphan label?)")
+        m["diagrams"].append(d)
+    return m, notes
+
+
+# ----------------------------------------------------------------- arrange: minimise crossings on a grid
+
+def _seg_cross(a, b, c, d):
+    def o(p, q, r): return (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])
+    d1, d2, d3, d4 = o(c, d, a), o(c, d, b), o(a, b, c), o(a, b, d)
+    return (d1 > 0) != (d2 > 0) and (d3 > 0) != (d4 > 0)
+
+def _seg_hits_box(a, b, box):
+    """Does segment a-b pass through rectangle box (x1, y1, x2, y2)? (sampled, good enough for scoring)"""
+    x1, y1, x2, y2 = box
+    for k in range(1, 20):
+        t = k / 20
+        x, y = a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t
+        if x1 < x < x2 and y1 < y < y2: return True
+    return False
+
+
+def orient(m, d, pos):
+    """Pick the mirror image (none / horizontal / vertical / both) that reads best: process 1.0 near the top-left,
+    process numbers in reading order and process-to-process flows pointing right or down (Purchase 2002:
+    consistent flow direction). Mirroring never changes crossings or lengths."""
+    sz = {x: size(m, d, x) for x in pos}
+    xs = [p[0] + sz[k][0] / 2 for k, p in pos.items()]; ys = [p[1] + sz[k][1] / 2 for k, p in pos.items()]
+    W_, H_ = max(xs) + min(xs), max(ys) + min(ys)
+    procs = sorted(d["processes"], key=lambda p: [int(t) for t in re.findall(r"\d+", p)])
+    def variant(fx, fy):
+        out = {}
+        for k, (x, y) in pos.items():
+            cx, cy = x + sz[k][0] / 2, y + sz[k][1] / 2
+            cx, cy = (W_ - cx if fx else cx), (H_ - cy if fy else cy)
+            out[k] = [round(cx - sz[k][0] / 2), round(cy - sz[k][1] / 2)]
+        return out
+    def score(v):
+        c = lambda k: (v[k][0] + sz[k][0] / 2, v[k][1] + sz[k][1] / 2)
+        sc = 0.0
+        for a_, b_ in zip(procs, procs[1:]):
+            if a_ in v and b_ in v:
+                (ax, ay), (bx, by) = c(a_), c(b_)
+                sc += (ax > bx + 20) * 1.0 + (ay > by + 20) * 0.6
+        for f in d["flows"]:
+            if f["from"] in d["processes"] and f["to"] in d["processes"] and f["from"] in v and f["to"] in v:
+                (ax, ay), (bx, by) = c(f["from"]), c(f["to"])
+                sc += (bx < ax - 20) * 1.5 + (by < ay - 20) * 1.0
+        if procs and procs[0] in v:
+            x1, y1 = c(procs[0]); sc += (x1 / max(xs)) * 2 + (y1 / max(ys)) * 1
+        return sc
+    return min((variant(fx, fy) for fx in (0, 1) for fy in (0, 1)), key=score)
+
+ARRANGE_GRID = (320, 210)
+COPY_COST = 90      # a copy must save about one crossing or a long detour to be worth it (dfd-viewer test)   # cell size (px): room for flow labels between shapes
+
+def arrange(m, di, copies=None, cols=None, rows=None, iters=40000, seed=7):
+    """Place the elements of diagram di on a grid so that flows cross as little as possible.
+    copies: {"CLI": 2, "D2": 2} draws extra copies; each flow uses the copy nearest its other end.
+    Returns {"id": [x, y]} (top-left corners) for the diagram's "positions"."""
+    import random
+    rnd = random.Random(seed)
+    d = m["diagrams"][di]
+    used = []
+    for f in d["flows"]:
+        for x in (f["from"], f["to"]):
+            if x not in used: used.append(x)
+    nodes = list(dict.fromkeys(list(d["processes"]) + used))
+    for e, n in (copies or {}).items():
+        nodes += [f"{e}#{k}" for k in range(1, int(n))]
+    n = len(nodes)
+    cols = cols or max(5, math.ceil(math.sqrt(n * 1.6)))
+    rows = rows or math.ceil(n * 1.35 / cols) + 1
+    GX, GY = ARRANGE_GRID
+    cells = [(c, r) for r in range(rows) for c in range(cols)]
+    sz = {x: size(m, d, x) for x in nodes}
+    pairs = []
+    for f in d["flows"]:
+        key = (f["from"], f["to"]) if f["from"] < f["to"] else (f["to"], f["from"])
+        if key not in pairs: pairs.append(key)
+    groups = {}
+    for x in nodes: groups.setdefault(x.split("#")[0], []).append(x)
+
+    def centre(cell): return (cell[0] * GX + GX / 2, cell[1] * GY + GY / 2)
+
+    def score(place):
+        C = {x: centre(place[x]) for x in nodes}
+        segs = []
+        for a, b in pairs:
+            ca, cb = groups.get(a, [a]), groups.get(b, [b])
+            best = min(((ga, gb) for ga in ca for gb in cb),
+                       key=lambda g: math.hypot(C[g[0]][0] - C[g[1]][0], C[g[0]][1] - C[g[1]][1]))
+            segs.append(best)
+        total = 0.0
+        boxes = {x: (C[x][0] - sz[x][0] / 2 - 8, C[x][1] - sz[x][1] / 2 - 8, C[x][0] + sz[x][0] / 2 + 8, C[x][1] + sz[x][1] / 2 + 8)
+                 for x in nodes}
+        for i, (a, b) in enumerate(segs):
+            pa, pb = C[a], C[b]
+            ln = math.hypot(pa[0] - pb[0], pa[1] - pb[1])
+            total += ln * 0.12 + max(0, ln - 2.2 * GX) * 0.35          # path length is the 2nd readability factor
+            for c_, d_ in segs[i + 1:]:
+                if len({a, b, c_, d_}) == 4 and _seg_cross(pa, pb, C[c_], C[d_]):
+                    ux1, uy1 = pb[0] - pa[0], pb[1] - pa[1]; ux2, uy2 = C[d_][0] - C[c_][0], C[d_][1] - C[c_][1]
+                    cosang = abs(ux1 * ux2 + uy1 * uy2) / ((math.hypot(ux1, uy1) * math.hypot(ux2, uy2)) or 1)
+                    total += 100 + 80 * cosang                          # acute crossings are worse (Huang 2008)
+            for x in nodes:
+                if x not in (a, b) and _seg_hits_box(pa, pb, boxes[x]): total += 160
+        used_copies = {x for s_ in segs for x in s_}
+        total += COPY_COST * sum(1 for x in nodes if "#" in x and x in used_copies)   # copies confuse readers
+        return total
+
+    # start: processes in the middle columns, the rest around them
+    free = cells[:]
+    rnd.shuffle(free)
+    mid = sorted(cells, key=lambda c: abs(c[0] - (cols - 1) / 2) + 0.3 * abs(c[1] - (rows - 1) / 2))
+    place = {}
+    for x in nodes:
+        pool = mid if x in d["processes"] else free
+        cell = next(c for c in pool if c not in place.values())
+        place[x] = cell
+    cur = score(place); best, bestp = cur, dict(place)
+    T = 60.0
+    for it in range(iters):
+        x = rnd.choice(nodes)
+        old = place[x]
+        cell = rnd.choice(cells)
+        other = next((y for y, c in place.items() if c == cell), None)
+        place[x] = cell
+        if other: place[other] = old
+        new = score(place)
+        if new <= cur or rnd.random() < math.exp((cur - new) / T):
+            cur = new
+            if cur < best: best, bestp = cur, dict(place)
+        else:
+            place[x] = old
+            if other: place[other] = cell
+        T = max(0.5, T * 0.9997)
+    # compact: drop empty rows/columns
+    used_c = sorted({c for c, _ in bestp.values()}); used_r = sorted({r for _, r in bestp.values()})
+    out = {}
+    for x, (c, r) in bestp.items():
+        cx, cy = 40 + used_c.index(c) * GX + GX / 2, 90 + used_r.index(r) * GY + GY / 2
+        out[x] = [round(cx - sz[x][0] / 2), round(cy - sz[x][1] / 2)]
+    # drop copies that no flow ends up using
+    C = {x: (out[x][0] + sz[x][0] / 2, out[x][1] + sz[x][1] / 2) for x in out}
+    used = set()
+    for a, b in pairs:
+        ca, cb = groups.get(a, [a]), groups.get(b, [b])
+        used |= set(min(((ga, gb) for ga in ca for gb in cb),
+                        key=lambda g: math.hypot(C[g[0]][0] - C[g[1]][0], C[g[0]][1] - C[g[1]][1])))
+    out = {x: v for x, v in out.items() if "#" not in x or x in used}
+    crossings = round(best // 100)
+    return orient(m, d, out), best, crossings
+
+# ----------------------------------------------------------------- cli
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    c = sub.add_parser("check"); c.add_argument("model"); c.add_argument("--json", action="store_true")
+    g = sub.add_parser("drawio"); g.add_argument("model"); g.add_argument("-o", "--out", required=True)
+    mm = sub.add_parser("mermaid"); mm.add_argument("model"); mm.add_argument("-o", "--out")
+    tb = sub.add_parser("tables"); tb.add_argument("model"); tb.add_argument("-o", "--out")
+    sr = sub.add_parser("stride"); sr.add_argument("model"); sr.add_argument("-o", "--out")
+    mt = sub.add_parser("metrics"); mt.add_argument("model")
+    orp = sub.add_parser("orient"); orp.add_argument("model"); orp.add_argument("--diagram", type=int, required=True)
+    ar = sub.add_parser("arrange"); ar.add_argument("model"); ar.add_argument("--diagram", type=int, required=True)
+    ar.add_argument("--copies", default="", help="e.g. CLI=2,D2=2"); ar.add_argument("--iters", type=int, default=40000)
+    ar.add_argument("--seed", type=int, default=7); ar.add_argument("--write", action="store_true")
+    im = sub.add_parser("import"); im.add_argument("files", nargs="+"); im.add_argument("-o", "--out")
+    im.add_argument("--check", action="store_true")
+    a = ap.parse_args()
+    if a.cmd == "import":
+        m, notes = import_drawio(a.files)
+        if a.out:
+            with open(a.out, "w", encoding="utf-8") as f: json.dump(m, f, ensure_ascii=False, indent=2)
+            print(f"model written to {a.out}")
+        else:
+            print(json.dumps(m, ensure_ascii=False, indent=2))
+        print("\nREAD FROM THE FILE")
+        for d in m["diagrams"]:
+            ks = {}
+            for f in d["flows"]:
+                for x in (f["from"], f["to"]): ks.setdefault(kind(m, d, x), set()).add(x)
+            print(f"  {d.get('page')}: {len(d['processes'])} process(es) {sorted(d['processes'])}, "
+                  f"{len(ks.get('entity', ()))} entities, {len(ks.get('store', ()))} stores, {len(d['flows'])} flows"
+                  f" -> treated as {'context diagram' if d['expands'] is None else 'decomposition of ' + disp_pid(d['expands'])}")
+        print("  Check this classification; edit the JSON if a shape was read as the wrong element.")
+        print("\nDRAWING NOTES (from the .drawio itself)")
+        for n in notes or ["none"]: print("  - " + n)
+        if a.check:
+            print()
+            for d in m["diagrams"]: d.pop("page", None)
+            iss = check(m); print_report(m, iss)
+        return
+    m = load(a.model)
+    if a.cmd == "check":
+        iss = check(m)
+        if a.json: print(json.dumps(iss, ensure_ascii=False, indent=2))
+        else: print_report(m, iss)
+        sys.exit(1 if any(i["severity"] == "error" for i in iss) else 0)
+    if a.cmd == "drawio":
+        with open(a.out, "w", encoding="utf-8") as f: f.write(to_drawio(m))
+        print(f"wrote {a.out} ({len(m['diagrams'])} pages)")
+    if a.cmd == "metrics":
+        to_drawio(m)
+        for d in m["diagrams"]:
+            if "_metrics" in d:
+                print(diagram_title(m, d)); print("  " + json.dumps(d["_metrics"], ensure_ascii=False))
+        print("Targets: crossings 0 (else angle near 90), lines_through_shapes 0, label_overlaps 0, labels_on_shapes 0, "
+              "labels_on_other_lines as low as possible. See references/visual.md")
+        return
+    if a.cmd == "orient":
+        raw = json.load(open(a.model, encoding="utf-8"))
+        d = m["diagrams"][a.diagram]
+        raw["diagrams"][a.diagram]["positions"] = orient(m, d, d["positions"])
+        with open(a.model, "w", encoding="utf-8") as f: json.dump(raw, f, ensure_ascii=False, indent=2)
+        print("positions re-oriented"); return
+    if a.cmd == "arrange":
+        cp = {k: int(v) for k, v in (x.split("=") for x in a.copies.split(",") if x)}
+        pos, sc, _ = arrange(m, a.diagram, cp, iters=a.iters, seed=a.seed)
+        print(f"score {sc:.0f} (100 per crossing, 160 per line through a shape, plus length)")
+        print(json.dumps(pos, ensure_ascii=False))
+        if a.write:
+            raw = json.load(open(a.model, encoding="utf-8"))
+            raw["diagrams"][a.diagram]["positions"] = pos
+            with open(a.model, "w", encoding="utf-8") as f: json.dump(raw, f, ensure_ascii=False, indent=2)
+            print(f"positions written into {a.model}")
+        return
+    if a.cmd in ("tables", "stride"):
+        txt = to_tables(m) if a.cmd == "tables" else to_stride(m)
+        if a.out:
+            with open(a.out, "w", encoding="utf-8") as f: f.write(txt)
+            print(f"wrote {a.out}")
+        else: print(txt)
+    if a.cmd == "mermaid":
+        txt = to_mermaid(m)
+        if a.out:
+            with open(a.out, "w", encoding="utf-8") as f: f.write(txt)
+            print(f"wrote {a.out}")
+        else: print(txt)
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,79 @@
+# Rule codes
+
+`scripts/dfd.py check` prints `[CODE] diagram: message`. Severity: **error** = breaks a DFD rule; **warn** = probably wrong; **info** = look at it. Below: what each code means, why, and how to explain it to a beginner. Section H lists what only a human can check.
+
+## Structure (S)
+| Code | Meaning |
+|---|---|
+| S01 | A flow uses an id that is not an entity, store or process. Typo in the model. |
+| S02 | A flow joins two processes that are both off this diagram. |
+| S03 | A diagram expands a process that no other diagram shows. |
+
+## Element rules (R)
+| Code | Sev | Meaning | Say to a beginner |
+|---|---|---|---|
+| R01 | error | entity → entity | "This exchange happens outside your system; the system can't see it. Either the system carries it (then draw it through a process) or remove it." |
+| R02 | error | entity ↔ store | "A client never opens the database himself. Which process receives his data and saves it?" |
+| R03 | error | store → store | "Files don't move by themselves. Which process copies or archives the data?" |
+| R04 | error / info | unnamed flow (info if a store is at one end) | "What data travels on this arrow? Name it with a noun." |
+| R05 | error | process with no input (miracle) | "Where does this process get the data it sends out?" |
+| R06 | error | process with no output (black hole) | "What does this process produce? A record in a store, a message to someone?" |
+| R07 | warn | store never written (or never used) | "Who fills this store?" |
+| R08 | warn | store never read | "Who uses this data later? Reports often read stores." |
+| R09 | error | context diagram without exactly one process | "At this level the whole system is one bubble." |
+| R10 | error | store on the context diagram | "Stores are inside the system; they appear from the next level down." |
+| R11 | warn | >9 processes, or a decomposition into one | "Group related processes / this split adds nothing." |
+| R12 | error | wrong numbering | "Children of 2.0 are 2.1, 2.2…; children of the system are 1.0, 2.0…" |
+
+## Names (N), info level
+| Code | Meaning |
+|---|---|
+| N01 | Process name does not start with a verb (pt: -ar/-er/-ir; en: common verbs; ru: infinitive). Heuristic: confirm by reading. |
+| N02 | Flow named after an action ("Enviar…", "Send…"); name the data. |
+| N03 | Two processes share a name. |
+| N04 | Same flow drawn twice. |
+| N05 | Label lists several data items ("Pedido, pagamento"): separate flows, or one name + a dictionary entry. |
+| N06 | Process name too vague or an abbreviation ("SI", "Sistema"). |
+| N07 | Flow name is one generic word ("Dados", "Informação", "Relatórios", "Estado"): which data exactly? |
+| N08 | Flow looks like a control signal ("OK", "Sim/Não", "Leitor válido"): pass the data, put the decision in the minispec. |
+
+## Time (T), info level
+| Code | Meaning |
+|---|---|
+| T01 | A process gets input only from stores. Usually a time-triggered event (end of day, monthly report, reminder): write it in the event list. No "Clock" entity is needed. If it is not time-triggered, something must start it: find the missing input. |
+
+## Data dictionary (D), info level, only when the model has a dictionary
+| Code | Meaning |
+|---|---|
+| D00 | (warn) The model has decompositions but no dictionary at all. |
+| D01 | A flow (not to/from a store) has no dictionary entry and is not part of one. |
+| D02 | A dictionary entry is used by no flow or store: typo or renamed flow. |
+| D03 | A store has no entry (`Store = {record fields}`): its fields are what the ER model will need. |
+
+## Balancing (B)
+| Code | Sev | Meaning | Fix |
+|---|---|---|---|
+| B01 | error | A flow of the parent process is missing in the child (or split into parts the dictionary does not define) | add it to the child, or define `Parent flow = part + part` in the dictionary |
+| B02 | error | The child has an external flow the parent does not show | add it to the parent (and to the context if it crosses the boundary), or remove it |
+| B03 | error | A child flow with an entity matches none of the parent's flows with that entity (same direction) | add it to the parent, or define it as part of a parent flow in the dictionary |
+| B04 | warn | Parent shows the process using a store; the child does not | connect a child process to the store |
+| B05 | error / info | A store first appears in the child: **info** if only this process uses it (local store, correct); **error** if other processes use it too (then the parent must show it) | |
+
+## Import notes (from `dfd.py import`)
+The import first prints what it read per page (processes, entities, stores, flows, which diagram it thinks the page is): check that before trusting the rules. Then drawing problems found in the .drawio: arrow not connected at one end; label is a loose text box next to the arrow; two-headed arrow; line without arrowhead; flowchart symbol (diamond/hexagon); process without number; empty box; orphan free text. Shape classification: ellipse / `shape=process` / numbered rounded box = process; partialRectangle / datastore / cylinder = store; text = label; everything else = entity. If the user's notation differs, fix the model JSON by hand before checking.
+
+## H - checks only a human can do (always do them)
+| Code | Check | Question to ask |
+|---|---|---|
+| H01 | Grey holes: can each output be built from the inputs + stores read? | "The Fatura has prices: which input or store gives them?" |
+| H02 | Boundary: is every entity really outside? is any outsider's work drawn as a process? | "Does the system do this, or does it receive the result?" |
+| H03 | Every event has a response process; every process answers an event (incl. time-triggered ones) | "What happens every morning / end of month / 2 days before delivery?" |
+| H04 | Exceptions: failed payment, cancellation, out of stock, failed delivery | "What if the client isn't home?" |
+| H05 | Physical details in a logical DFD (WhatsApp, Excel, names of people) | "Would this name change if we switched technology?" |
+| H06 | Vague names: "Gerir", "Tratar dados", "Sistema", "Informação" | "Manage how? what exactly comes out?" |
+| H07 | "and" in a process name → probably two processes | |
+| H08 | Same data named differently across levels or in the dictionary | |
+| H09 | Consistency with the other deliverables: interviews, requirements, ER model (stores ↔ entities), data dictionary | "Your interview says members pay at the desk; the DFD says they pay online." |
+| H10 | Control flow disguised as data ("OK", "Sim/Não", "Iniciar") | "Is this data or a signal to start?" |
+| H11 | Readability: crossing lines, tiny text, labels far from arrows, everything on one page | |
+| H12 | Course conventions: level names, notation, numbering style the teacher's template uses | |
