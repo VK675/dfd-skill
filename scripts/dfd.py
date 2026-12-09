@@ -282,8 +282,11 @@ def check(m):
             if len(procs) != 1:
                 add("error", "R09", W, f"context diagram must have exactly one process (the whole system), found {len(procs)}")
         elif not flat(m):
-            if d["expands"] not in all_proc or d["expands"] in procs:
-                add("error", "S03", W, f"expands process '{d['expands']}' that no other diagram shows")
+            if d["expands"] == "0" and "0" not in all_proc:
+                add("info", "S03", W, "no context diagram in this model: the first decomposition cannot be balanced against it "
+                    "(fine if only this page was asked for)")
+            elif d["expands"] not in all_proc or d["expands"] in procs:
+                add("error", "S03", W, f"expands process '{disp_pid(d['expands'])}' that no other diagram shows")
             n = len(procs)
             if n > R["max_processes"]: add("warn", "R11", W, f"{n} processes on one diagram (7±2 is the readable limit): group some, push detail down a level")
             if n == 1: add("warn", "R11", W, "a decomposition into one process is not a decomposition")
@@ -1355,7 +1358,16 @@ def import_drawio(paths):
         for name, gm in read_pages(p):
             pages.append((f"{p.split('/')[-1]}:{name}", gm))
     for pi, (pname, gm) in enumerate(pages):
-        cells = {c.get("id"): c for c in gm.iter("mxCell")}
+        cells = {}
+        for c in gm.iter("mxCell"):
+            k_ = c.get("id")
+            if k_ in cells:
+                notes.append(f"{pname}: two shapes share the cell id '{k_}' (copy-paste between files?): arrows to it are ambiguous;"
+                             " re-create one of them in draw.io")
+                n_ = 2
+                while f"{k_}~{n_}" in cells: n_ += 1
+                k_ = f"{k_}~{n_}"
+            cells[k_] = c
         geo = {}
         for cid, c in cells.items():
             g = c.find("mxGeometry")
@@ -1427,6 +1439,12 @@ def import_drawio(paths):
                 if mm and mm.group(2):
                     pid, nm = mm.group(1), re.sub(r"\s+", " ", mm.group(2)).strip()
                     if pid.endswith(".0"): pid = pid[:-2]
+                    if pid in d["processes"]:
+                        notes.append(f"{pname}: two processes are numbered {disp_pid(pid)} ('{d['processes'][pid]}' and '{nm}'):"
+                                     " every process needs its own number")
+                        k2 = 2
+                        while f"{pid}b{k2}" in d["processes"]: k2 += 1
+                        pid = f"{pid}b{k2}"
                 else:
                     nm = v1
                     pid = "0" if len(procs_found) == 1 else f"?{len(d['processes'])+1}"

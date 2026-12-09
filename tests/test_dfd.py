@@ -348,6 +348,20 @@ class Robustness(unittest.TestCase):
             with open(drawn, "wb") as f: f.write(png([b"\x00" + b"\x00" * 60] * 20, 20))
             self.assertTrue(preview.png_is_blank(white)); self.assertFalse(preview.png_is_blank(drawn))
 
+    def test_import_reports_duplicate_numbers_and_cell_ids(self):
+        m = base_model()
+        xml = dfd.to_drawio(m)
+        xml = xml.replace("&lt;b&gt;3.0&lt;/b&gt;", "&lt;b&gt;2.0&lt;/b&gt;", 1)
+        with tempfile.TemporaryDirectory() as t:
+            p = os.path.join(t, "x.drawio")
+            with open(p, "w", encoding="utf-8") as f: f.write(xml.replace("dfdId=3;", "").replace("dfdId=2;", ""))
+            _, notes = dfd.import_drawio([p])
+        self.assertTrue(any("two processes are numbered 2.0" in n for n in notes))
+
+    def test_single_page_without_context_is_not_an_error(self):
+        m = base_model(); m["diagrams"] = [m["diagrams"][1]]
+        self.assertNotIn(("error", "S03"), codes(m))
+
     def test_grade_survives_unreadable_files(self):
         with tempfile.TemporaryDirectory() as t:
             bad = os.path.join(t, "bad.drawio")
