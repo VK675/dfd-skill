@@ -68,14 +68,16 @@
           "to": "0",
           "name": "Registration",
           "data": "PII",
-          "protocol": "HTTPS"
+          "protocol": "HTTPS",
+          "auth": "none (public sign-up, rate-limited)"
         },
         {
           "from": "CUS",
           "to": "0",
           "name": "Login",
           "data": "secret",
-          "protocol": "HTTPS"
+          "protocol": "HTTPS",
+          "auth": "password (this is the login)"
         },
         {
           "from": "CUS",
@@ -138,7 +140,8 @@
           "to": "1",
           "name": "Registration",
           "data": "PII",
-          "protocol": "HTTPS"
+          "protocol": "HTTPS",
+          "auth": "none (public sign-up, rate-limited)"
         },
         {
           "from": "1",
@@ -150,7 +153,8 @@
           "to": "1",
           "name": "Login",
           "data": "secret",
-          "protocol": "HTTPS"
+          "protocol": "HTTPS",
+          "auth": "password (this is the login)"
         },
         {
           "from": "D3",

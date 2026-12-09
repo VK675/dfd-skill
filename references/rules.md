@@ -41,9 +41,10 @@
 | N04 | Same flow drawn twice. |
 | N05 | Label lists several data items ("Pedido, pagamento"): separate flows, or one name + a dictionary entry. |
 | N06 | Process name too vague or an abbreviation ("SI", "Sistema"). |
-| N07 | Flow name is one generic word ("Dados", "Informação", "Relatórios", "Estado"): which data exactly? |
+| N07 | Flow name is one generic word, or contains "data"/"dados"/"данные" ("Bookings data") ("Dados", "Informação", "Relatórios", "Estado"): which data exactly? |
 | N08 | Flow looks like a control signal ("OK", "Sim/Não", "Leitor válido"): pass the data, put the decision in the minispec. |
-| N09 | Name mentions a medium or tool (Excel, e-mail, WhatsApp, PDF, SQL, Google Sheets, file, paper, API...). In a logical DFD name the data; tools belong in a physical DFD. Silence it with `"physical": true` in the model. |
+| N09 | Name mentions a medium or tool (Excel, e-mail, WhatsApp, PDF, SQL, Google Sheets, file, paper, API...). In a logical DFD name the data; tools belong in a physical DFD. Also checked on store names ("Folha Excel de moradas") and entity names ("Portal das Finanças (API)"). Silence it with `"physical": true` in the model. |
+| N11 | Process name joins several jobs ("Receber e validar pedido e emitir guia"): split it, or name the one result. |
 | N10 | **warn**: flow label looks like control flow (retry, if, else, loop, next step, se, repetir, если, повторить). A DFD has no order or decisions. |
 
 N01 uses a verb lexicon (en, ~250 business verbs), the infinitive endings (pt -ar/-er/-ir/-por, but agent nouns -dor/-tor/-sor are nouns; ru -ть/-ти/-ться) and noun-phrase patterns ("Order management", "Route planner", "Gestão de…", "Обработка…"). It is a heuristic: phrase it as a question. Empty process names are an **error** (N06).
@@ -66,7 +67,7 @@ N01 uses a verb lexicon (en, ~250 business verbs), the infinitive endings (pt -a
 
 | Code | Sev | Meaning |
 |---|---|---|
-| E01 | warn | A flow crosses a trust boundary with neither `protocol` nor `auth`: how is it carried, and who proves who they are? |
+| E01 | warn | A flow crosses a trust boundary with neither `protocol` nor `auth`; or it enters from an external entity with a protocol but no `auth` (webhooks, public forms). Write the decision even when it is "none": `"auth": "none (public sign-up, rate-limited)"`. |
 | E02 | error (info with `accepted_risk`) | A flow with a data class (`data`) crosses a boundary with `"encrypted": false`. Encrypt in transit or record the accepted risk, owner and review date. |
 | E04 | warn | Taint path (own check): content from an external entity, a model provider or a retrieval store reaches an `agent` that sends data to a store or to a tool process that changes data, with no flow on the way marked `validated` or `human_approval`. Prompt injection (LLM01) turning into excessive agency (LLM06). |
 | S07 | error | An `"ai"` entry uses a kind other than `llm`, `agent`, `retrieval`. |

@@ -330,6 +330,7 @@ def check(m):
             n = len(procs)
             if n > R["max_processes"]: add("warn", "R11", W, f"{n} processes on one diagram (7±2 is the readable limit): group some, push detail down a level")
             if n == 1: add("warn", "R11", W, "a decomposition into one process is not a decomposition")
+            if n == 2: add("info", "R11", W, "only two sub-processes: check that the split adds something (3–9 is usual)")
             for p in procs:
                 parent = d["expands"]
                 ok = re.fullmatch(r"\d+", p) if parent == "0" else re.fullmatch(re.escape(parent) + r"\.\d+", p)
@@ -342,6 +343,9 @@ def check(m):
                 add("error", "N06", W, f"process {disp_pid(p)} has no name"); continue
             if PHYSICAL.search(" " + norm(nm) + " ") and not (m.get("physical") or flat(m)):
                 add("info", "N09", W, f"process {disp_pid(p)} '{nm}' names a tool or medium: name what is done to the data")
+            if d["expands"] is not None and len(re.findall(r"\b(e|and|и|и затем|then|depois)\b", norm(nm))) >= 1 and \
+                    len([w for w in norm(nm).split() if looks_like_verb(w, lang)]) >= 2:
+                add("info", "N11", W, f"process {disp_pid(p)} '{nm}' does several jobs: split it, or name the one result it produces")
             if len(nm.strip()) <= 4 or norm(nm) in ("sistema", "system", "sistema de informacao", "sistema de informação", "система"):
                 add("info", "N06", W, f"process name '{nm}' says nothing: name what it does with the data "
                     + {"pt": "(ex.: 'Registar encomenda', 'Sistema de Gestão de Encomendas')", "ru": "(например: 'Оформить заказ')"}.get(lang, "(e.g. 'Register order', 'Order Handling System')"))
@@ -358,8 +362,8 @@ def check(m):
                 add("error", "S01", W, f"flow '{nm}' uses unknown id {a if ka is None else b}")
                 continue
             if a == b:
-                add("error", "R13", W, f"flow '{nm}' goes from {label(m,a)} to itself: a process does not send data to itself "
-                    "(split it into two processes, or the data stays inside)")
+                add("error", "R13", W, f"flow '{nm}' goes from {label(m,a)} to itself: " + ("a process does not send data to itself "
+                    "(split it into two processes, or the data stays inside)" if ka == "process" else f"an {ka} cannot send data to itself"))
             if d["expands"] is not None and d["expands"] in (a, b):
                 add("error", "R14", W, f"flow '{nm}' touches {disp_pid(d['expands'])}, the process this diagram decomposes: "
                     "a child diagram shows the parent's inputs and outputs connected to its sub-processes, never the parent itself")
@@ -418,6 +422,9 @@ def check(m):
                 if f.get("encrypted") is False and f.get("data"):
                     add("info" if f.get("accepted_risk") else "error", "E02", W, f"'{nm}' carries {f['data']} across a trust boundary in plaintext: encrypt it in transit, "
                         "or record the accepted risk with an owner (\"accepted_risk\" on the flow)" + (f"; accepted: {f['accepted_risk']}" if f.get("accepted_risk") else ""))
+                if f.get("protocol") and not f.get("auth") and kind_any(m, f["from"]) == "entity" and not ai_kind(m, f["from"]):
+                    add("warn", "E01", W, f"'{nm}' enters from {label(m, f['from'])} over {f['protocol']} with no authentication noted "
+                        "(webhooks and forms too): who proves the sender is who it says?")
                 if not f.get("protocol") and not f.get("auth"):
                     add("warn", "E01", W, f"'{nm}' ({label(m, f['from'])} -> {label(m, f['to'])}) crosses a trust boundary with no "
                         "protocol or authentication noted: how is it carried and who proves who they are?")
@@ -458,6 +465,13 @@ def check(m):
         if d["expands"] is not None: exp[d["expands"]] = exp.get(d["expands"], 0) + 1
     for P, n in exp.items():
         if n > 1: add("error", "S06", "model", f"{n} diagrams decompose {disp_pid(P)}: one process has one child diagram; merge them")
+    if not (m.get("physical") or flat(m)):
+        for sid, nm in m["stores"].items():
+            if PHYSICAL.search(" " + norm(nm) + " "):
+                add("info", "N09", "model", f"store {sid} '{nm}' names the medium (sheet, file, database product): name the data it keeps")
+        for e, nm in m["entities"].items():
+            if PHYSICAL.search(" " + norm(re.sub(r"[()]", " ", nm)) + " "):
+                add("info", "N09", "model", f"entity '{nm}' names a technology: name the organisation or role behind it")
     used_ids = {x for d in m["diagrams"] for f in d["flows"] for x in (f["from"], f["to"])}
     for e, nm in m["entities"].items():
         if e not in used_ids: add("warn", "R16", "model", f"entity '{nm}' is declared but no flow uses it")
@@ -484,6 +498,8 @@ def check(m):
     for d in m["diagrams"]:
         for f in d["flows"]:
             n_ = norm(f.get("name", ""))
+            if n_ not in VAGUE and re.search(r"\b(data|dados|данные)\b", n_):
+                add("info", "N07", diagram_title(m, d), f"flow '{f['name']}' contains a generic word (data/dados/данные): name the data itself")
             if n_ in VAGUE:
                 add("info", "N07", diagram_title(m, d), f"flow '{f['name']}' is too generic: which data exactly? (name it, or define it in the dictionary)")
             if n_ in SIGNAL or re.search(r"\b(valid[oa]?|ok|aceite|aprovad[oa])$", n_):
@@ -1814,6 +1830,7 @@ def arrange(m, di, copies=None, cols=None, rows=None, iters=40000, seed=7):
 
     def centre(cell): return (cell[0] * GX + GX / 2, cell[1] * GY + GY / 2)
     zmap = {x: zone_of(m, x) for x in nodes}
+    ent_nodes = {x for x in nodes if base(x) in m["entities"]}
     zones = {}
     for x, zn in zmap.items():
         if zn: zones.setdefault(zn, []).append(x)
@@ -1853,6 +1870,10 @@ def arrange(m, di, copies=None, cols=None, rows=None, iters=40000, seed=7):
         for p_, q_ in zip(porder, porder[1:]):                          # numbers in reading order (dfd-viewer test)
             (px_, py_), (qx_, qy_) = place[p_], place[q_]
             if (qy_, qx_) < (py_, px_) and (qx_ < px_ or qy_ < py_): total += 15
+        for x in nodes:                                               # entities on the outside (DFD convention)
+            if x in ent_nodes:
+                c_, r_ = place[x]
+                if 0 < c_ < cols - 1 and 0 < r_ < rows - 1: total += 45
         used_copies = {x for s_ in segs for x in s_}
         total += COPY_COST * sum(1 for x in nodes if "#" in x and x in used_copies)   # copies confuse readers
         return total
@@ -1941,20 +1962,39 @@ def copy_candidates(m, di):
     if len(busy) >= 3: opts.append({x: 2 for x in busy})
     return opts
 
-def auto_layout(m, di, tries=4, iters=15000, workers=None, log=print):
+def auto_layout(m, di, tries=4, iters=15000, workers=None, log=print, budget=150):
     """Multi-start arrange (seeds x copy options) in parallel, each result judged by the real page metrics.
-    The plain automatic layout is a candidate too. Returns (positions or None, metrics)."""
-    import os
-    from concurrent.futures import ProcessPoolExecutor
-    jobs = [(m, di, c, iters, s) for c in copy_candidates(m, di) for s in range(1, tries + 1)]
+    The plain automatic layout is a candidate too. Stops after `budget` seconds with the best found so far.
+    Returns (positions or None, metrics)."""
+    import os, time
+    from concurrent.futures import ProcessPoolExecutor, as_completed, TimeoutError as FTimeout
+    opts = copy_candidates(m, di)
+    opts = opts[:1] + opts[1:][::-1]                     # no copies, then the richest copy sets first: dense pages need them
+    jobs = [(m, di, c, iters, s) for s in range(1, tries + 1) for c in opts]   # every option gets a seed early
     base_met = _metrics_for(m, di, None)
     best = (layout_rank(base_met, None), None, base_met, "automatic layout")
-    with ProcessPoolExecutor(max_workers=workers or max(1, (os.cpu_count() or 2) - 1)) as ex:
-        for copies, seed, pos, met in ex.map(_arrange_job, jobs):
+    t0, done = time.time(), 0
+    ex = ProcessPoolExecutor(max_workers=workers or max(1, (os.cpu_count() or 2) - 1))
+    futs = [ex.submit(_arrange_job, j) for j in jobs]
+    try:
+        for fu in as_completed(futs, timeout=budget):
+            copies, seed, pos, met = fu.result(); done += 1
             r = layout_rank(met, pos)
             if r < best[0]:
                 best = (r, pos, met, f"arrange copies={copies or 'none'} seed={seed}")
-    log(f"  {len(jobs) + 1} candidates; kept {best[3]}: {json.dumps(best[2])}")
+            print(f"\r  {done}/{len(jobs)} layouts tried, best: {best[2]['crossings'] if best[2] else '?'} crossings, "
+                  f"{time.time() - t0:.0f} s", end="", file=sys.stderr, flush=True)
+            if best[2] and best[0][:3] == (0, 0, 0) and done >= len(jobs) // 2:
+                break                                                     # perfect enough: stop early
+    except FTimeout:
+        log(f"\n  time budget of {budget} s reached after {done}/{len(jobs)} layouts (--budget to change)")
+    finally:
+        for p_ in list(getattr(ex, "_processes", {}).values()):
+            try: p_.terminate()
+            except Exception: pass
+        ex.shutdown(wait=False, cancel_futures=True)
+    print(file=sys.stderr)
+    log(f"  {done + 1} candidates; kept {best[3]}: {json.dumps(best[2])}")
     return best[1], best[2]
 
 # ----------------------------------------------------------------- own methods: lineage, stories, diff
@@ -2181,6 +2221,7 @@ def main():
     ar.add_argument("--seed", type=int, default=7); ar.add_argument("--write", action="store_true")
     lo = sub.add_parser("layout"); lo.add_argument("model"); lo.add_argument("--diagram", type=int)
     lo.add_argument("--tries", type=int, default=4); lo.add_argument("--iters", type=int, default=15000)
+    lo.add_argument("--budget", type=int, default=150, help="seconds per page (best result so far is kept)")
     lo.add_argument("--all", action="store_true", help="also redo pages that already have positions")
     lo.add_argument("--write", action="store_true")
     li = sub.add_parser("lineage"); li.add_argument("model"); li.add_argument("flow"); li.add_argument("--field")
@@ -2313,7 +2354,7 @@ def main():
                 print(f"{diagram_title(m, d)}: has positions, kept (use --all to redo)"); continue
             if d["expands"] is None: continue          # the context page has its own radial layout
             print(diagram_title(m, d))
-            pos, met = auto_layout(m, di, tries=a.tries, iters=a.iters)
+            pos, met = auto_layout(m, di, tries=a.tries, iters=a.iters, budget=a.budget)
             if pos is not None: raw["diagrams"][di]["positions"] = pos
             else: raw["diagrams"][di].pop("positions", None)
         if a.write:
