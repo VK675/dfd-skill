@@ -188,6 +188,17 @@ def label(m, x):
             return (disp_pid(x) + " " if re.fullmatch(r"P?\d+(\.\d+)*", disp_pid(x)) else "") + d["processes"][x]
     return m["entities"].get(x) or m["stores"].get(x) or x
 
+def _cyclic(m, name):
+    dic = {norm(k): v for k, v in m["dictionary"].items()}
+    def parts(k): return {norm(re.sub(r"^\d*\s*", "", x).strip()) for x in re.split(r"[+|\[\]{}()=]", re.sub(r"\*[^*]*\*", "", dic.get(k, ""))) if x.strip()}
+    start = norm(name); stack, seen = list(parts(start)), set()
+    while stack:
+        x = stack.pop()
+        if x == start: return True
+        if x in seen or x not in dic: continue
+        seen.add(x); stack += list(parts(x))
+    return False
+
 def components(m, name, seen=None):
     """All names a flow decomposes into, through the data dictionary (recursive)."""
     seen = seen or set()
@@ -208,7 +219,7 @@ VERB_EN = {"register", "record", "create", "check", "verify", "validate", "calcu
            "issue", "produce", "generate", "process", "manage", "update", "receive", "accept", "approve",
            "assign", "schedule", "deliver", "prepare", "notify", "store", "retrieve", "handle", "confirm",
            "cancel", "bill", "charge", "pay", "collect", "plan", "track", "report", "sell", "order", "maintain",
-           "determine", "match", "prepare", "print", "authorise", "authorize", "review", "log", "get", "find"}
+           "determine", "match", "prepare", "print", "triage", "ingest", "predict", "score", "embed", "summarise", "moderate", "authorise", "authorize", "review", "log", "get", "find"}
 
 VAGUE = {"dados", "informacao", "informacoes", "info", "data", "information", "relatorio", "relatorios", "report", "reports",
          "estado", "status", "detalhes", "details", "registo", "registos", "record", "records", "данные", "информация"}
@@ -475,6 +486,20 @@ def check(m):
         for e, nm in m["entities"].items():
             if PHYSICAL.search(" " + norm(re.sub(r"[()]", " ", nm)) + " "):
                 add("info", "N09", "model", f"entity '{nm}' names a technology: name the organisation or role behind it")
+    seen_names = {}
+    for e, nm in m["entities"].items():
+        if norm(nm) in seen_names:
+            add("warn", "S08", "model", f"entities {seen_names[norm(nm)]} and {e} have the same name '{nm}': one element, two ids?")
+        seen_names[norm(nm)] = e
+        if re.search(r"\b(base de dados|bd|database|db|ficheiro|arquivo|registo|cadastro|tabela|table|база данных|реестр|файл)\b", norm(nm)):
+            add("info", "N12", "model", f"entity '{nm}' is named like stored data: if your system keeps it, it is a data store; "
+                "if another organisation's system answers, name that organisation")
+    for sid, nm in m["stores"].items():
+        if lang in ("pt", "ru") and looks_like_verb(nm, lang) and len(nm.split()) > 1:      # infinitives are reliable there
+            add("info", "N13", "model", f"store {sid} '{nm}' is named like an action: a store is named after what it holds (Moradas, Orders)")
+    for k in m["dictionary"]:
+        if norm(k) in components(m, k) - {norm(k)} or _cyclic(m, k):
+            add("info", "D04", "dictionary", f"'{k}' is defined through itself (circular): define it with its fields")
     used_ids = {x for d in m["diagrams"] for f in d["flows"] for x in (f["from"], f["to"])}
     for e, nm in m["entities"].items():
         if e not in used_ids: add("warn", "R16", "model", f"entity '{nm}' is declared but no flow uses it")

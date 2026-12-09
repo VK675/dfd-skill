@@ -418,6 +418,14 @@ class Robustness(unittest.TestCase):
         per, summ = dfd.grade([os.path.join(MUT, "05_black_hole.json")], lang="pt")
         self.assertIn("Resumo da turma", summ); self.assertIn("buraco negro", per["05_black_hole"])
 
+    def test_new_naming_notes(self):
+        m = base_model()
+        m["entities"]["BDAT"] = "Base de dados da AT"; m["entities"]["LEI2"] = "Leitor"
+        m["stores"]["D4"] = "Registar reservas"
+        m["dictionary"]["Ciclo"] = "Parte + Ciclo"
+        got = {c for _, c in codes(m)}
+        for c in ("N12", "N13", "S08", "D04"): self.assertIn(c, got)
+
     def test_grade_survives_unreadable_files(self):
         with tempfile.TemporaryDirectory() as t:
             bad = os.path.join(t, "bad.drawio")

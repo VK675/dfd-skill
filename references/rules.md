@@ -45,6 +45,10 @@
 | N08 | Flow looks like a control signal ("OK", "Sim/Não", "Leitor válido"): pass the data, put the decision in the minispec. |
 | N09 | Name mentions a medium or tool (Excel, e-mail, WhatsApp, PDF, SQL, Google Sheets, file, paper, API...). In a logical DFD name the data; tools belong in a physical DFD. Also checked on store names ("Folha Excel de moradas") and entity names ("Portal das Finanças (API)"). Silence it with `"physical": true` in the model. |
 | N11 | Process name joins several jobs ("Receber e validar pedido e emitir guia"): split it, or name the one result. |
+| N12 | Entity named like stored data ("Base de dados da AT"): your own data → a store; another organisation's system → name the organisation. |
+| N13 | Store named like an action ("Registar moradas"): name what it holds. pt/ru only (infinitives are recognisable; English "Audit log" is not an action). |
+| D04 | A dictionary entry defined through itself (circular). |
+| S08 | **warn**: two entity ids with the same name: one element drawn under two ids? |
 | N10 | **warn**: flow label looks like control flow (retry, if, else, loop, next step, se, repetir, если, повторить). A DFD has no order or decisions. |
 
 N01 uses a verb lexicon (en, ~250 business verbs), the infinitive endings (pt -ar/-er/-ir/-por, but agent nouns -dor/-tor/-sor are nouns; ru -ть/-ти/-ться) and noun-phrase patterns ("Order management", "Route planner", "Gestão de…", "Обработка…"). It is a heuristic: phrase it as a question. Empty process names are an **error** (N06).
