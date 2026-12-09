@@ -102,7 +102,9 @@ def main():
             print(f"render failed (blank page: no network for viewer.diagrams.net, and no draw.io CLI): {page}")
             failed = True
     if not chrome:
-        print("no Chrome/Chromium found: open the HTML files above in a browser", file=sys.stderr)
+        why = ("--offline and no draw.io CLI (drawio / draw.io) found" if a.offline else "no Chrome/Chromium found")
+        if not any(os.path.exists(os.path.join(out, f"page{i+1}.png")) for i in range(n)):
+            print(f"{why}: no PNG made; open the HTML files above in a browser", file=sys.stderr); failed = True
     if failed: sys.exit(2)
 
 if __name__ == "__main__":

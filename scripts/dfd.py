@@ -501,8 +501,23 @@ def check(m):
         add("warn", "E04", "model", f"agent {label(m, ag)} sends '{wn}' to {label(m, tgt)}, which changes data, and content from "
             f"{'; '.join(srcs)} reaches the agent with no validation or human approval on the way (prompt injection → excessive "
             "agency): mark the step that checks it (\"validated\" / \"human_approval\") or narrow the agent's permissions")
+    known_ids = set(m["entities"]) | set(m["stores"]) | {p for d in m["diagrams"] for p in d["processes"]}
     for x, k in (m.get("ai") or {}).items():
         if k not in AI_KINDS: add("error", "S07", "model", f"\"ai\": '{x}' has kind '{k}'; use one of {', '.join(AI_KINDS)}")
+        if x not in known_ids: add("error", "S01", "model", f"\"ai\" names '{x}', which is no entity, store or process (typo?)")
+    zone_seen = {}
+    for b in m.get("boundaries", []):
+        for x in b.get("members", []):
+            if x not in known_ids: add("error", "S01", "model", f"boundary '{b.get('name')}' lists '{x}', which is no entity, store or process (typo?)")
+            if x in zone_seen and zone_seen[x] != b.get("name"):
+                add("error", "S09", "model", f"'{label(m, x)}' is in two trust zones ('{zone_seen[x]}' and '{b.get('name')}'): nest the zones in the text instead")
+            zone_seen.setdefault(x, b.get("name"))
+    ctx = [d for d in m["diagrams"] if d["expands"] is None]
+    if len(ctx) > 1 and not flat(m): add("error", "S06", "model", f"{len(ctx)} context diagrams: a model has one")
+    for d in ctx:
+        if not flat(m) and len(d["processes"]) == 1 and "0" not in d["processes"]:
+            add("error", "S10", diagram_title(m, d), f"the context process has id '{next(iter(d['processes']))}': it must be \"0\" "
+                "(its decomposition then has \"expands\": \"0\"), otherwise nothing is balanced against it")
 
     # ---- ids and structure across the model
     owners = {}
@@ -2364,6 +2379,7 @@ def main():
     sr.add_argument("--all-flows", action="store_true", help="also list flows inside one zone, not only boundary crossings")
     mt = sub.add_parser("metrics"); mt.add_argument("model")
     orp = sub.add_parser("orient"); orp.add_argument("model"); orp.add_argument("--diagram", type=int, required=True)
+    orp.add_argument("--write", action="store_true")
     ar = sub.add_parser("arrange"); ar.add_argument("model"); ar.add_argument("--diagram", type=int, required=True)
     ar.add_argument("--copies", default="", help="e.g. CLI=2,D2=2"); ar.add_argument("--iters", type=int, default=40000)
     ar.add_argument("--seed", type=int, default=7); ar.add_argument("--write", action="store_true")
@@ -2384,7 +2400,7 @@ def main():
     im.add_argument("--check", action="store_true")
     im.add_argument("--lang", choices=["pt", "en", "ru"], help="override the detected label language")
     im.add_argument("--levels", choices=["context-is-0", "context-then-0", "neutral"], help="override the detected level naming")
-    for sp in (c, g, mm, tb, sr, mt, li, im):
+    for sp in (c, g, mm, tb, sr, mt, li, im, lo, ar, so, orp):
         sp.add_argument("--rules", help="house rules of the course/team (JSON), see references/house-rules.md")
     a = ap.parse_args()
     if a.cmd == "import":
@@ -2501,12 +2517,20 @@ def main():
         print("Targets: zone_intruders 0, crossings 0 (else angle near 90), lines_through_shapes 0, label_overlaps 0, labels_on_shapes 0, "
               "labels_on_other_lines as low as possible. See references/visual.md")
         return
+    if a.cmd in ("orient", "arrange", "layout") and a.diagram is not None and not 0 <= a.diagram < len(m["diagrams"]):
+        raise SystemExit(f"--diagram {a.diagram}: the model has diagrams 0..{len(m['diagrams']) - 1} (index in \"diagrams\")")
     if a.cmd == "orient":
         raw = json.load(open(a.model, encoding="utf-8"))
         d = m["diagrams"][a.diagram]
-        raw["diagrams"][a.diagram]["positions"] = orient(m, d, d["positions"])
-        with open(a.model, "w", encoding="utf-8") as f: json.dump(raw, f, ensure_ascii=False, indent=2)
-        print("positions re-oriented"); return
+        if not d.get("positions"):
+            raise SystemExit("orient mirrors existing \"positions\"; this page has none: run layout first")
+        pos = orient(m, d, d["positions"])
+        if a.write:
+            raw["diagrams"][a.diagram]["positions"] = pos
+            with open(a.model, "w", encoding="utf-8") as f: json.dump(raw, f, ensure_ascii=False, indent=2)
+            print("positions re-oriented and written")
+        else: print(json.dumps(pos, ensure_ascii=False)); print("(dry run: add --write to save)")
+        return
     if a.cmd == "layout":
         raw = json.load(open(a.model, encoding="utf-8"))
         idx = [a.diagram] if a.diagram is not None else range(len(m["diagrams"]))

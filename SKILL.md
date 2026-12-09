@@ -21,7 +21,7 @@ Files (read only what the current step needs):
 | `references/approaches.md` | the skill's own methods: field ledger (G01), `lineage`, `stories`, round-trip `diff`, layout search, help ladder, boundary tests |
 | `references/industry.md` | engineer mode: threat modeling, trust boundaries, compliance, keeping DFDs alive |
 | `references/model-format.md` | writing the JSON model the scripts read |
-| `scripts/dfd.py` | `check`, `layout`, `drawio`, `mermaid`, `metrics`, `import`, `sync`, `tables` (dictionary, CRUD, event list), `stride` (`--privacy` = LINDDUN), `lineage`, `stories`, `diff`, `grade` (stdlib Python 3.9+; `python3 scripts/dfd.py -h` lists them) |
+| `scripts/dfd.py` | `check`, `layout`, `drawio`, `mermaid`, `metrics`, `import`, `sync`, `orient` (mirror a page for reading direction, `--write`), `tables` (dictionary, CRUD, event list), `stride` (`--privacy` = LINDDUN), `lineage`, `stories`, `diff`, `grade` (stdlib Python 3.9+; `python3 scripts/dfd.py -h` lists them) |
 | `scripts/preview.py` | render a .drawio to PNG so you can look at your own output |
 | `agents/dfd-critic.md`, `agents/dfd-stakeholder.md`, `agents/dfd-viewer.md` | fresh-eyes review; role-played interviewee; fresh reader of a rendered PNG |
 | `agents/dfd-skill-critic.md` | independent critic of this skill itself (black-box, adversarial, competitors); for maintainers |

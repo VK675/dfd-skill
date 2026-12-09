@@ -19,7 +19,7 @@ HEAD = {
         "D01": "fluxo sem entrada no dicionário", "D02": "entrada do dicionário não usada", "D03": "depósito sem entrada no dicionário",
         "G01": "possível buraco cinzento (campo sem origem)", "S01": "id desconhecido", "S02": "fluxo entre processos de outra página",
         "S03": "decompõe um processo que não existe", "S05": "o mesmo id para dois elementos", "S06": "duas decomposições do mesmo processo",
-        "S07": "tipo de IA desconhecido", "E01": "cruza a fronteira sem protocolo/autenticação",
+        "S07": "tipo de IA desconhecido", "S09": "elemento em duas zonas", "S10": "o processo de contexto tem de ser 0", "E01": "cruza a fronteira sem protocolo/autenticação",
         "E02": "dados classificados em texto simples", "E03": "classificação perdida no filho", "E04": "conteúdo não confiável controla um agente", "E05": "protocolo sem cifra através da fronteira",
     },
     "ru": {
@@ -39,7 +39,7 @@ HEAD = {
         "D01": "поток без записи в словаре", "D02": "запись словаря не используется", "D03": "хранилище без записи в словаре",
         "G01": "возможная «серая дыра» (поле ниоткуда)", "S01": "неизвестный id", "S02": "поток между процессами другой страницы",
         "S03": "декомпозиция несуществующего процесса", "S05": "один id у двух элементов", "S06": "две декомпозиции одного процесса",
-        "S07": "неизвестный тип ИИ", "E01": "пересекает границу без протокола/аутентификации",
+        "S07": "неизвестный тип ИИ", "S09": "элемент в двух зонах", "S10": "процесс контекста должен иметь id 0", "E01": "пересекает границу без протокола/аутентификации",
         "E02": "классифицированные данные открытым текстом", "E03": "классификация потеряна в дочернем потоке",
         "E04": "недоверенный ввод управляет агентом", "E05": "незашифрованный протокол через границу",
     },

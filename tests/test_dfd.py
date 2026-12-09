@@ -142,7 +142,7 @@ class ManualLayout(unittest.TestCase):
 FIX = os.path.join(HERE, "fixtures")
 TEACH_CODES = ["R01", "R02", "R03", "R04", "R05", "R06", "R07", "R08", "R09", "R10", "R11", "R12", "R13", "R14", "R15", "R16",
                "B01", "B02", "B03", "B04", "B05", "B06", "N01", "N02", "N03", "N04", "N05", "N06", "N07", "N08", "N09", "N10",
-               "T01", "T02", "D00", "D01", "D02", "D03", "G01", "S01", "S02", "S03", "S05", "S06", "S07", "E01", "E02", "E03", "E04", "E05"]
+               "T01", "T02", "D00", "D01", "D02", "D03", "G01", "S01", "S02", "S03", "S05", "S06", "S07", "S09", "S10", "E01", "E02", "E03", "E04", "E05"]
 
 class NonLatin(unittest.TestCase):
     """Regression: norm() used to drop every non-ASCII letter, so all Russian names compared equal."""
@@ -490,6 +490,28 @@ class Robustness(unittest.TestCase):
             m, notes = dfd.import_drawio([p])
         self.assertEqual(m["stores"], {"D1": "Pedidos"})
         self.assertTrue(any("labelled like a data store" in n for n in notes))
+
+    def test_context_zone_and_ai_typos(self):
+        m = base_model(); m["diagrams"][0]["processes"] = {"1": "Sistema"}
+        for f in m["diagrams"][0]["flows"]:
+            f["from"] = "1" if f["from"] == "0" else f["from"]; f["to"] = "1" if f["to"] == "0" else f["to"]
+        self.assertIn("S10", {c for _, c in codes(m)})
+        w = dfd.load(os.path.join(EX, "webshop.json"))
+        w["boundaries"][0]["members"].append("CUSS"); w["boundaries"][1]["members"].append("CUS"); w["ai"] = {"bot": "agent"}
+        got = [i["message"] for i in dfd.check(w) if i["code"] in ("S01", "S09")]
+        self.assertTrue(any("CUSS" in g for g in got)); self.assertTrue(any("two trust zones" in g for g in got))
+        self.assertTrue(any("'bot'" in g for g in got))
+
+    def test_orient_needs_positions_and_does_not_write_by_default(self):
+        with tempfile.TemporaryDirectory() as t:
+            p = os.path.join(t, "m.json")
+            src = open(os.path.join(EX, "webshop.json"), encoding="utf-8").read()
+            with open(p, "w", encoding="utf-8") as f: f.write(src)
+            r = subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "dfd.py"), "orient", p, "--diagram", "1"], capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(open(p, encoding="utf-8").read(), src)
+            r = subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "dfd.py"), "orient", p, "--diagram", "7"], capture_output=True, text=True)
+            self.assertNotEqual(r.returncode, 0); self.assertNotIn("Traceback", r.stderr)
 
     def test_grade_survives_unreadable_files(self):
         with tempfile.TemporaryDirectory() as t:

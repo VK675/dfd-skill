@@ -8,6 +8,8 @@
 | S01 | A flow uses an id that is not an entity, store or process. Typo in the model. |
 | S02 | A flow joins two processes that are both off this diagram. |
 | S03 | A diagram expands a process that no other diagram shows. |
+| S09 | An element is listed in two trust zones. |
+| S10 | The context diagram's single process is not `"0"`: its decomposition cannot be balanced. Also S06 for two context diagrams; S01 for a boundary member or `"ai"` entry that names no element. |
 | S05 | One id is used for two kinds of element (entity and store, store and process...). Every element needs its own id. |
 | S06 | Two diagrams decompose the same process. One process has one child diagram. |
 | (load) | Invalid JSON is reported with line and column (and "remove // comments"); a key repeated in one object (two entities with id `DRV`) is refused, because JSON would silently keep only the last. |
