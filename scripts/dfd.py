@@ -150,10 +150,16 @@ def load(path):
         if k in m: m["_explicit_" + k] = True
     m.setdefault("entities", {}); m.setdefault("stores", {})
     m.setdefault("dictionary", {}); m.setdefault("diagrams", [])
+    def nid(x):                       # "2.0" / "2.0.1" written as shown on the drawing -> model ids "2" / "2.1"
+        return re.sub(r"^(\d+)\.0(?=$|\.)", r"\1", x) if isinstance(x, str) else x
     for d in m["diagrams"]:
         d.setdefault("expands", None); d.setdefault("processes", {}); d.setdefault("flows", [])
+        d["expands"] = nid(d["expands"])
+        d["processes"] = {nid(k): v for k, v in d["processes"].items()}
         d["flows"] = [f if isinstance(f, dict) else {"from": f[0], "to": f[1], "name": f[2] if len(f) > 2 else ""}
                       for f in d["flows"]]
+        for f in d["flows"]: f["from"], f["to"] = nid(f["from"]), nid(f["to"])
+        if d.get("positions"): d["positions"] = {re.sub(r"^(\d+)\.0(?=$|\.|#)", r"\1", k): v for k, v in d["positions"].items()}
     return m
 
 def kind(m, d, x):

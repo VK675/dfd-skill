@@ -392,6 +392,15 @@ class Robustness(unittest.TestCase):
         iss = [{"code": "R12", "severity": "error"}, {"code": "N03", "severity": "warn"}, {"code": "R06", "severity": "error"}]
         self.assertEqual(sorted(iss, key=dfd.teach_weight)[0]["code"], "R06")
 
+    def test_ids_written_as_displayed_are_accepted(self):
+        raw = json.load(open(os.path.join(EX, "biblioteca.json"), encoding="utf-8"))
+        txt = json.dumps(raw).replace('"expands": "2"', '"expands": "2.0"').replace('"2": "Emprestar livro"', '"2.0": "Emprestar livro"')
+        with tempfile.TemporaryDirectory() as t:
+            p = os.path.join(t, "m.json")
+            with open(p, "w", encoding="utf-8") as f: f.write(txt)
+            m = dfd.load(p)
+        self.assertEqual([c for c in codes(m) if c[0] == "error"], [])
+
     def test_grade_survives_unreadable_files(self):
         with tempfile.TemporaryDirectory() as t:
             bad = os.path.join(t, "bad.drawio")
