@@ -1725,6 +1725,7 @@ def import_drawio(paths):
                 v_ = style_val(st, key)
                 if v_: fl_[attr] = v_
             if style_val(st, "dfdEnc") in ("0", "1"): fl_["encrypted"] = style_val(st, "dfdEnc") == "1"
+            if "dfdControl=1" in st: fl_["control"] = True
             if mt and not any(style_val(st, k) for _, k in FLOW_ATTRS):
                 tags = [t_.strip() for t_ in re.split(r"[·|,]", mt.group(2)) if t_.strip()]
                 if "plaintext" in tags: fl_["encrypted"] = False; tags.remove("plaintext")

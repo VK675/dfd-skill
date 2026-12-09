@@ -1,6 +1,6 @@
 # DFD theory
 
-Sources: DeMarco 1978 *Structured Analysis and System Specification*; Gane & Sarson 1979 *Structured Systems Analysis*; Yourdon 1989 *Modern Structured Analysis*; McMenamin & Palmer 1984 *Essential Systems Analysis*; Wikipedia "Data-flow diagram", "Structured analysis", "Event partitioning". Raw research with tags: `research/01-theory.md`.
+Sources (as a reading list: this file was written from secondary web sources, see research/01, plus the author's knowledge of these books; the books themselves were not re-read for it): DeMarco 1978 *Structured Analysis and System Specification*; Gane & Sarson 1979 *Structured Systems Analysis*; Yourdon 1989 *Modern Structured Analysis*; McMenamin & Palmer 1984 *Essential Systems Analysis*; Wikipedia "Data-flow diagram", "Structured analysis", "Event partitioning". Raw research with tags: `research/01-theory.md`.
 
 ## 1. The four elements
 

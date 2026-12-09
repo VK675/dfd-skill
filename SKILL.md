@@ -34,10 +34,10 @@ Paths are relative to this skill's folder.
 
 ## Step 0 - settle four things before anything else
 
-Ask these four (`references/intake.md` U1–U4) in one short message, each with a default so the user can answer "ok". Ask the rest of intake.md only when it starts to matter.
+Ask these four (`references/intake.md` U1–U4) in one short message, each with a default so the user can answer "ok". Ask the rest of intake.md only when it starts to matter. **Learn mode** (a concept question such as "what is a context diagram?"): skip Step 0, answer, and at most ask how much they already know (U11).
 
-1. **Purpose (U1).** Understanding DFDs / an assignment / a real system (design review, threat model, audit, onboarding)? Graded work → **coach mode** (below): never produce the diagram the student must produce.
-2. **Help level (U2).** teach / coach / review / draft. Default: coach for graded work, draft otherwise. Stay on that rung until the user moves (the help ladder in intake.md). For graded work also ask whether the course allows AI help (U13).
+1. **Purpose (U1).** Understanding DFDs / an assignment / a real system (design review, threat model, audit, onboarding)? Graded work → **coach mode** (below): never produce the diagram the student must produce; in the same question ask whether the course allows AI help (U13).
+2. **Help level (U2).** teach / coach / review / draft. Default: coach for graded work, draft otherwise. Stay on that rung until the user moves (the help ladder in intake.md).
 3. **Material (U3).** Brief, interview notes, teacher template or rubric, an old diagram, code? Read them before asking anything else.
 4. **Conventions (U4).** Language of labels; what "level 0" means; notation.
    - `context-is-0`: **Nível 0 / Level 0 = the context diagram**, Level 1 = first decomposition (Lucidchart, Visual Paradigm, Miro and many courses).
