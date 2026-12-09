@@ -2061,6 +2061,14 @@ def diff_models(a, b):
             "flows_only_in_first": sorted(fa - fb), "flows_only_in_second": sorted(fb - fa),
             "flow_recall": round(len(fa & fb) / len(fa), 2) if fa else 1.0}
 
+# what a student should fix first: meaning before form (boundary, flow logic, balancing, then numbering and names)
+TEACH_ORDER = ["R01", "R02", "R03", "R05", "R06", "R09", "R10", "B01", "B02", "B03", "B05", "R13", "R14", "R15", "S05", "S06",
+               "R04", "E02", "E04", "B04", "R07", "R08", "R16", "T02", "N10", "E01", "E03", "R11", "S03", "R12", "N03", "N04", "D00"]
+
+def teach_weight(i):
+    c = i["code"]
+    return (TEACH_ORDER.index(c) if c in TEACH_ORDER else len(TEACH_ORDER), {"error": 0, "warn": 1, "info": 2}[i["severity"]])
+
 def grade(paths, rules=None, reference=None, top=3):
     """Teacher mode: check many submissions (.drawio or .json) with the same house rules.
     Returns (per-student reports, class summary) as Markdown strings."""
@@ -2089,7 +2097,7 @@ def grade(paths, rules=None, reference=None, top=3):
             r = diff_models(ref, m); recall = f"{r['flow_recall']:.0%}"
         lines = [f"# {name}", "", f"{n_err} errors, {n_warn} warnings, {len(notes)} drawing notes"
                  + (f", flows matching the reference: {recall}" if ref else ""), ""]
-        main = [i for i in iss if i["severity"] in ("error", "warn")][:top]
+        main = sorted((i for i in iss if i["severity"] in ("error", "warn")), key=teach_weight)[:top]
         if main:
             lines += ["## Most important", ""] + [f"- **{i['code']}** ({i['diagram']}): {i['message']}" for i in main] + [""]
         rest = [i for i in iss if i not in main and i["severity"] != "info"]

@@ -388,6 +388,10 @@ class Robustness(unittest.TestCase):
         m = base_model(); m["diagrams"] = [m["diagrams"][1]]
         self.assertNotIn(("error", "S03"), codes(m))
 
+    def test_grade_puts_meaning_before_numbering(self):
+        iss = [{"code": "R12", "severity": "error"}, {"code": "N03", "severity": "warn"}, {"code": "R06", "severity": "error"}]
+        self.assertEqual(sorted(iss, key=dfd.teach_weight)[0]["code"], "R06")
+
     def test_grade_survives_unreadable_files(self):
         with tempfile.TemporaryDirectory() as t:
             bad = os.path.join(t, "bad.drawio")
