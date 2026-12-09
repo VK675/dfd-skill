@@ -59,7 +59,7 @@ flowchart LR
     CUS -->|"Registration [PII · HTTPS]"| P1
     P1 -->|"New customer"| D3
     CUS -->|"Login [secret · HTTPS]"| P1
-    D3 -->|"Password hash"| P1
+    D3 -->|"Stored credentials"| P1
     P1 -->|"Session"| P2
     CUS -->|"Order [PII · HTTPS · session]"| P2
     D1 -->|"Price and stock"| P2

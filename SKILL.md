@@ -14,10 +14,12 @@ Files (read only what the current step needs):
 |---|---|
 | `references/theory.md` | explaining levels, notations, rules, related models; worked example |
 | `references/rules.md` | reviewing: every rule code the checker prints, plus the checks only a human can do |
-| `references/questions.md` | interviewing the user before drawing; validating a draft |
+| `references/intake.md` | Step 0 and checkpoints: questions about the *job* (purpose, help level, conventions, deliverable) |
+| `references/questions.md` | interviewing about the *system* before drawing; validating a draft |
+| `references/visual.md` | readability rules and the layout workflow (`layout`, `metrics`, `dfd-viewer`) |
 | `references/industry.md` | engineer mode: threat modeling, trust boundaries, compliance, keeping DFDs alive |
 | `references/model-format.md` | writing the JSON model the scripts read |
-| `scripts/dfd.py` | `check`, `drawio`, `mermaid`, `import`, `tables` (dictionary, CRUD, event list), `stride` (stdlib Python 3.9+) |
+| `scripts/dfd.py` | `check`, `layout`, `drawio`, `mermaid`, `metrics`, `import`, `tables` (dictionary, CRUD, event list), `stride` (stdlib Python 3.9+) |
 | `scripts/preview.py` | render a .drawio to PNG so you can look at your own output |
 | `agents/dfd-critic.md`, `agents/dfd-stakeholder.md` | fresh-eyes review; role-played interviewee |
 | `examples/biblioteca.*` | student example: 3 levels, Portuguese, Yourdon, with tables |
@@ -28,9 +30,9 @@ Paths are relative to this skill's folder.
 
 ## Step 0 - settle four things before anything else
 
-Ask in one short message, offering defaults so the user can answer "ok":
+Ask in one short message, offering defaults so the user can answer "ok" (full list with defaults, later questions and the help ladder: `references/intake.md`, U1–U4 now, the rest when they matter):
 
-1. **Purpose and mode.** Learning the concept / a school or university assignment / a real system (design review, threat model, compliance)?
+1. **Purpose and help level.** Learning the concept / a school or university assignment / a real system (design review, threat model, compliance)? And how much should you do: teach / coach / review / draft?
    - **Graded or practice work → coach mode** (below). Do not produce the diagram the user is supposed to produce.
    - Real system or explicit "draw it for me" → build mode.
 2. **Level naming.** Two conventions exist and students lose marks mixing them:
@@ -70,8 +72,9 @@ Use `references/questions.md`. Order: boundary → entities → events (includin
 4. Output:
    - draw.io: `python3 scripts/dfd.py drawio model.json -o name.drawio` (one page per level; busy entities are duplicated and marked `*`).
    - Mermaid: `python3 scripts/dfd.py mermaid model.json -o name.md` (for Obsidian, GitHub, docs).
-5. Look at it: `python3 scripts/preview.py name.drawio` and Read the PNGs (the window is sized to each page).
-   Dense diagram (≈8 processes, 40+ flows) still tangled? Pin it: add `"positions"` to that diagram (processes in columns, shared stores between the processes that use them, entities outside, `ID#k` copies for busy entities) and `"label_at"` on flows whose labels collide; see `references/model-format.md`. For a report use `--scale 2` PNGs. The automatic layout is a draft; tell the user that draw.io's *Arrange → Layout* and dragging shapes finish the job. Fix overlaps you can fix by reordering the model.
+   Before step 4, lay out the pages: `python3 scripts/dfd.py layout model.json --write` (every decomposition page without `"positions"`: dozens of grid layouts with and without copies of busy entities/stores, run in parallel and judged by the real page metrics; 20 s–3 min). It keeps trust zones free of foreign elements. `--diagram N --all` redoes one page.
+5. Look at it: `python3 scripts/dfd.py metrics model.json` (targets: 0 crossings, 0 lines through shapes, 0 labels on shapes, 0 zone intruders), then `python3 scripts/preview.py name.drawio` and Read the PNGs (the window is sized to each page). For a report use `--scale 2`.
+   Before delivering a dense page, give the PNG to the `dfd-viewer` agent (fresh reader, path-tracing tasks) when its fresh eyes can change the result; keep a fix only if `metrics` stays as good and the reader's problems go away (`references/visual.md`). Last touches: `"label_at"` on one flow, or swap two cells in `"positions"` (`references/model-format.md`). Tell the user that dragging shapes in draw.io is fine; the model stays the source of truth.
 6. Deliver with: the data dictionary, the event list, the CRUD matrix (`python3 scripts/dfd.py tables model.json -o tables.md` drafts all three: fill every `?` and confirm the event types), the assumptions, and a short "how to read it" paragraph per level (one sentence per flow if the course template asks for it).
    Page titles follow `levels`; to match a course's own wording exactly, set `"title"` on a diagram in the model.
 

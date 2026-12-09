@@ -139,6 +139,44 @@ class ManualLayout(unittest.TestCase):
         with self.assertRaises(SystemExit):
             dfd.to_drawio(m)
 
+FIX = os.path.join(HERE, "fixtures")
+
+class NonLatin(unittest.TestCase):
+    """Regression: norm() used to drop every non-ASCII letter, so all Russian names compared equal."""
+    def setUp(self):
+        self.m = dfd.load(os.path.join(FIX, "clinic_dense.json"))
+
+    def test_russian_clean_model_has_no_false_warnings(self):
+        bad = [c for c in codes(self.m) if c[0] != "info"]
+        self.assertEqual(bad, [])
+
+    def test_russian_balancing_still_detects_a_missing_flow(self):
+        l1 = self.m["diagrams"][1]["flows"]
+        l1[:] = [f for f in l1 if f["name"] != "Отчёт о загрузке"]
+        self.assertTrue(any(c[1].startswith("B") for c in codes(self.m)))
+
+    def test_norm_keeps_scripts_and_drops_accents(self):
+        self.assertNotEqual(dfd.norm("Отменить запись"), dfd.norm("Провести приём"))
+        self.assertEqual(dfd.norm("Devolução"), dfd.norm("devolucao"))
+
+class Layout(unittest.TestCase):
+    def test_arrange_keeps_trust_zones_clean(self):
+        m = dfd.load(os.path.join(EX, "webshop.json"))
+        m["diagrams"][1].pop("positions", None)
+        pos, _, _ = dfd.arrange(m, 1, iters=6000, seed=1)
+        met = dfd._metrics_for(m, 1, pos)
+        self.assertEqual(met["zone_intruders"], 0)
+
+    def test_rank_prefers_fewer_crossings_then_fewer_copies(self):
+        a = {"crossings": 0, "lines_through_shapes": 0, "labels_on_shapes": 0, "label_overlaps": 0,
+             "labels_on_other_lines": 5, "longest_flow": 400}
+        b = dict(a, crossings=1, labels_on_other_lines=0)
+        self.assertLess(dfd.layout_rank(a, {"X#1": [0, 0]}), dfd.layout_rank(b, {}))
+        self.assertLess(dfd.layout_rank(a, {}), dfd.layout_rank(a, {"X#1": [0, 0]}))
+
+    def test_no_copies_on_context_diagram(self):
+        self.assertEqual(dfd.copy_candidates(base_model(), 0), [{}])
+
 class Outputs(unittest.TestCase):
     def test_cli_outputs(self):
         with tempfile.TemporaryDirectory() as t:

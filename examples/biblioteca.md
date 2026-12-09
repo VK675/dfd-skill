@@ -41,7 +41,7 @@ flowchart LR
     P7 -->|"Dados de leitor"| D2
     LEI -->|"Pedido de empréstimo"| P2
     D2 -->|"Dados de leitor"| P2
-    D1 -->|"Estado do exemplar"| P2
+    D1 -->|"Dados do exemplar"| P2
     P2 -->|"Empréstimo"| D3
     P2 -->|"Estado do exemplar"| D1
     P2 -->|"Comprovativo de empréstimo"| LEI
@@ -76,7 +76,7 @@ flowchart LR
     D2 -->|"Dados de leitor"| P2_1
     P2_1 -->|"Número de leitor"| P2_3
     LEI -->|"Cota do livro"| P2_2
-    D1 -->|"Estado do exemplar"| P2_2
+    D1 -->|"Dados do exemplar"| P2_2
     P2_2 -->|"Exemplar disponível"| P2_3
     P2_3 -->|"Empréstimo"| D3
     P2_3 -->|"Estado do exemplar"| D1

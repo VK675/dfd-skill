@@ -27,6 +27,14 @@
     "Pedido de reserva": "Cartão de leitor + Título",
     "Aviso de disponibilidade": "Nome + Título + Data limite de levantamento",
     "Exemplar disponível": "Cota do livro + Título",
+    "Dados do exemplar": "Cota + Título + Estado do exemplar",
+    "Data de empréstimo": "* calculado: data de hoje *",
+    "Data limite": "* calculado: data de empréstimo + 15 dias *",
+    "Dias de atraso": "* calculado: hoje - data limite *",
+    "Data limite de levantamento": "* calculado: data do aviso + 3 dias *",
+    "Mês": "* calculado: mês anterior ao relatório *",
+    "Número de empréstimos": "* calculado: contagem em Empréstimos *",
+    "Número de atrasos": "* calculado: contagem em Empréstimos *",
     "Leitores": "{@Número de leitor + Nome + Turma + (Email) + Telefone}",
     "Reservas": "{Número de leitor + Título + Data da reserva}"
   },
@@ -37,15 +45,51 @@
         "0": "Sistema de Gestão da Biblioteca Escolar"
       },
       "flows": [
-        ["LEI", "0", "Dados de inscrição"],
-        ["LEI", "0", "Pedido de empréstimo"],
-        ["LEI", "0", "Devolução"],
-        ["LEI", "0", "Pedido de reserva"],
-        ["0", "LEI", "Comprovativo de empréstimo"],
-        ["0", "LEI", "Aviso de atraso"],
-        ["0", "LEI", "Aviso de disponibilidade"],
-        ["BIB", "0", "Dados de livro"],
-        ["0", "DIR", "Relatório mensal"]
+        [
+          "LEI",
+          "0",
+          "Dados de inscrição"
+        ],
+        [
+          "LEI",
+          "0",
+          "Pedido de empréstimo"
+        ],
+        [
+          "LEI",
+          "0",
+          "Devolução"
+        ],
+        [
+          "LEI",
+          "0",
+          "Pedido de reserva"
+        ],
+        [
+          "0",
+          "LEI",
+          "Comprovativo de empréstimo"
+        ],
+        [
+          "0",
+          "LEI",
+          "Aviso de atraso"
+        ],
+        [
+          "0",
+          "LEI",
+          "Aviso de disponibilidade"
+        ],
+        [
+          "BIB",
+          "0",
+          "Dados de livro"
+        ],
+        [
+          "0",
+          "DIR",
+          "Relatório mensal"
+        ]
       ]
     },
     {
@@ -60,31 +104,189 @@
         "7": "Inscrever leitor"
       },
       "flows": [
-        ["BIB", "1", "Dados de livro"],
-        ["1", "D1", "Dados de livro"],
-        ["LEI", "7", "Dados de inscrição"],
-        ["7", "D2", "Dados de leitor"],
-        ["LEI", "2", "Pedido de empréstimo"],
-        ["D2", "2", "Dados de leitor"],
-        ["D1", "2", "Estado do exemplar"],
-        ["2", "D3", "Empréstimo"],
-        ["2", "D1", "Estado do exemplar"],
-        ["2", "LEI", "Comprovativo de empréstimo"],
-        ["LEI", "3", "Devolução"],
-        ["D3", "3", "Empréstimo"],
-        ["3", "D3", "Data de devolução"],
-        ["3", "D1", "Estado do exemplar"],
-        ["3", "4", "Exemplar disponível"],
-        ["LEI", "4", "Pedido de reserva"],
-        ["4", "D4", "Reserva"],
-        ["D4", "4", "Reserva"],
-        ["4", "LEI", "Aviso de disponibilidade"],
-        ["D3", "5", "Empréstimos em curso"],
-        ["D2", "5", "Contacto do leitor"],
-        ["5", "LEI", "Aviso de atraso"],
-        ["D3", "6", "Empréstimos do mês"],
-        ["6", "DIR", "Relatório mensal"]
-      ]
+        [
+          "BIB",
+          "1",
+          "Dados de livro"
+        ],
+        [
+          "1",
+          "D1",
+          "Dados de livro"
+        ],
+        [
+          "LEI",
+          "7",
+          "Dados de inscrição"
+        ],
+        [
+          "7",
+          "D2",
+          "Dados de leitor"
+        ],
+        [
+          "LEI",
+          "2",
+          "Pedido de empréstimo"
+        ],
+        [
+          "D2",
+          "2",
+          "Dados de leitor"
+        ],
+        [
+          "D1",
+          "2",
+          "Dados do exemplar"
+        ],
+        [
+          "2",
+          "D3",
+          "Empréstimo"
+        ],
+        [
+          "2",
+          "D1",
+          "Estado do exemplar"
+        ],
+        [
+          "2",
+          "LEI",
+          "Comprovativo de empréstimo"
+        ],
+        [
+          "LEI",
+          "3",
+          "Devolução"
+        ],
+        [
+          "D3",
+          "3",
+          "Empréstimo"
+        ],
+        [
+          "3",
+          "D3",
+          "Data de devolução"
+        ],
+        [
+          "3",
+          "D1",
+          "Estado do exemplar"
+        ],
+        [
+          "3",
+          "4",
+          "Exemplar disponível"
+        ],
+        [
+          "LEI",
+          "4",
+          "Pedido de reserva"
+        ],
+        [
+          "4",
+          "D4",
+          "Reserva"
+        ],
+        [
+          "D4",
+          "4",
+          "Reserva"
+        ],
+        [
+          "4",
+          "LEI",
+          "Aviso de disponibilidade"
+        ],
+        [
+          "D3",
+          "5",
+          "Empréstimos em curso"
+        ],
+        [
+          "D2",
+          "5",
+          "Contacto do leitor"
+        ],
+        [
+          "5",
+          "LEI",
+          "Aviso de atraso"
+        ],
+        [
+          "D3",
+          "6",
+          "Empréstimos do mês"
+        ],
+        [
+          "6",
+          "DIR",
+          "Relatório mensal"
+        ]
+      ],
+      "positions": {
+        "1": [
+          135,
+          340
+        ],
+        "2": [
+          455,
+          760
+        ],
+        "3": [
+          455,
+          340
+        ],
+        "4": [
+          775,
+          340
+        ],
+        "5": [
+          1095,
+          760
+        ],
+        "6": [
+          1095,
+          340
+        ],
+        "7": [
+          775,
+          760
+        ],
+        "BIB": [
+          130,
+          160
+        ],
+        "D1": [
+          100,
+          593
+        ],
+        "LEI": [
+          770,
+          580
+        ],
+        "D2": [
+          740,
+          1013
+        ],
+        "D3": [
+          1060,
+          593
+        ],
+        "D4": [
+          740,
+          173
+        ],
+        "DIR": [
+          1090,
+          160
+        ],
+        "D3#1": [
+          420,
+          593
+        ]
+      }
     },
     {
       "expands": "2",
@@ -94,16 +296,82 @@
         "2.3": "Registar empréstimo"
       },
       "flows": [
-        ["LEI", "2.1", "Cartão de leitor"],
-        ["D2", "2.1", "Dados de leitor"],
-        ["2.1", "2.3", "Número de leitor"],
-        ["LEI", "2.2", "Cota do livro"],
-        ["D1", "2.2", "Estado do exemplar"],
-        ["2.2", "2.3", "Exemplar disponível"],
-        ["2.3", "D3", "Empréstimo"],
-        ["2.3", "D1", "Estado do exemplar"],
-        ["2.3", "LEI", "Comprovativo de empréstimo"]
-      ]
+        [
+          "LEI",
+          "2.1",
+          "Cartão de leitor"
+        ],
+        [
+          "D2",
+          "2.1",
+          "Dados de leitor"
+        ],
+        [
+          "2.1",
+          "2.3",
+          "Número de leitor"
+        ],
+        [
+          "LEI",
+          "2.2",
+          "Cota do livro"
+        ],
+        [
+          "D1",
+          "2.2",
+          "Dados do exemplar"
+        ],
+        [
+          "2.2",
+          "2.3",
+          "Exemplar disponível"
+        ],
+        [
+          "2.3",
+          "D3",
+          "Empréstimo"
+        ],
+        [
+          "2.3",
+          "D1",
+          "Estado do exemplar"
+        ],
+        [
+          "2.3",
+          "LEI",
+          "Comprovativo de empréstimo"
+        ]
+      ],
+      "positions": {
+        "2.1": [
+          135,
+          130
+        ],
+        "2.2": [
+          775,
+          130
+        ],
+        "2.3": [
+          455,
+          340
+        ],
+        "LEI": [
+          450,
+          160
+        ],
+        "D2": [
+          100,
+          383
+        ],
+        "D1": [
+          740,
+          383
+        ],
+        "D3": [
+          420,
+          593
+        ]
+      }
     }
   ]
 }

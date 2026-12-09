@@ -9,6 +9,9 @@
   python3 dfd.py metrics model.json                   readability numbers per page (crossings, overlaps...)
   python3 dfd.py arrange model.json --diagram 1 [--copies CLI=2,D2=2] [--write]
                                                       grid layout that minimises crossings (writes "positions")
+  python3 dfd.py layout  model.json [--diagram N] [--write]
+                                                      best layout per page: many arrange runs in parallel,
+                                                      judged by the real metrics (the default way to lay out)
   python3 dfd.py import  a.drawio [b.drawio ...] [-o model.json] [--check]
                                                       read an existing draw.io DFD into a model
 
@@ -21,7 +24,8 @@ from xml.sax.saxutils import escape as xesc
 # ----------------------------------------------------------------- helpers
 
 def norm(s):
-    s = unicodedata.normalize("NFKD", str(s)).encode("ascii", "ignore").decode()
+    """Case- and accent-insensitive key. Keeps every script (Cyrillic, Greek...): only combining marks go."""
+    s = "".join(ch for ch in unicodedata.normalize("NFKD", str(s)) if not unicodedata.combining(ch))
     return re.sub(r"\s+", " ", s).strip().lower()
 
 def strip_html(s):
@@ -131,6 +135,43 @@ def looks_like_verb(name, lang):
 def descends(q, P):
     """True if process q is P itself or lies inside P's decomposition."""
     return q != "0" if P == "0" else (q == P or q.startswith(P + "."))
+
+DERIVED = re.compile(r"^\s*\*\s*(derived|computed|calculated|calc|generated|calculad[oa]|gerad[oa]|derivad[oa]|вычисл|рассчит|генерир)", re.I)
+
+def field_leaves(m, name):
+    """Elementary fields of a flow or store, via the dictionary. Fields whose entry is only a
+    '* calculated ... *' comment count as made inside any process (derived)."""
+    dic = {norm(k): v for k, v in m["dictionary"].items()}
+    return {c for c in components(m, name) if c not in dic or DERIVED.match(dic[c])}
+
+def is_derived(m, field):
+    dic = {norm(k): v for k, v in m["dictionary"].items()}
+    return field in dic and bool(DERIVED.match(dic[field]))
+
+def known_data(m, name, mentioned):
+    return norm(name) in {norm(k) for k in m["dictionary"]} or norm(name) in mentioned
+
+def field_ledger(m, d, mentioned):
+    """Own method 'field ledger': every elementary field a process sends out must arrive through one of its
+    inputs (a flow, or a store it reads) or be marked derived. Runs only where the dictionary defines
+    all the process's inputs and the output, so it never guesses."""
+    out = []
+    for p in d["processes"]:
+        if p == "0" and d["expands"] is None: pass
+        ins = [f for f in d["flows"] if f["to"] == p]
+        def data_name(f, other):
+            return f.get("name") or (m["stores"].get(other) if kind(m, d, other) == "store" else "")
+        in_names = [data_name(f, f["from"]) for f in ins]
+        if not in_names or not all(n and known_data(m, n, mentioned) for n in in_names): continue
+        have = set().union(*(field_leaves(m, n) for n in in_names))
+        for f in d["flows"]:
+            if f["from"] != p: continue
+            on = data_name(f, f["to"])
+            if not on or norm(on) not in {norm(k) for k in m["dictionary"]}: continue
+            missing = sorted(x for x in field_leaves(m, on) - have if not is_derived(m, x))
+            if missing:
+                out.append((p, on, missing))
+    return out
 
 def check(m):
     issues = []
@@ -255,6 +296,13 @@ def check(m):
         for k in m["dictionary"]:
             if norm(k) not in names and norm(k) not in mentioned:
                 add("info", "D02", "dictionary", f"entry '{k}' is not used by any flow or store (typo, or renamed flow?)")
+
+        # ---- field ledger (grey holes the dictionary can prove)
+        for d in m["diagrams"]:
+            for p, on, missing in field_ledger(m, d, mentioned):
+                add("info", "G01", diagram_title(m, d), f"possible grey hole: {label(m, p)} sends '{on}' with "
+                    f"{', '.join(missing)}, but none of its inputs carries {'it' if len(missing) == 1 else 'them'} "
+                    "(read it from a store or an input, or mark it '* calculated *' in the dictionary)")
 
     # ---- balancing: each child diagram against its parent
     for d in m["diagrams"]:
@@ -722,11 +770,14 @@ def to_drawio(m):
                  f'<mxCell id="t" value="{xesc(title, {chr(34): "&quot;"})}" style="{TITLE}" vertex="1" parent="1">'
                  f'<mxGeometry x="40" y="20" width="600" height="30" as="geometry"/></mxCell>']
         def cid(x): return "n_" + re.sub(r"\W", "_", x)
+        intruders = 0
         for bi, bd in enumerate(m.get("boundaries", [])):
             boxes = [pos[x] for x in pos if zone_of(m, x) == bd.get("name")]
             if not boxes: continue
             x1 = min(b[0] for b in boxes) - 30; y1 = min(b[1] for b in boxes) - 40
             x2 = max(b[0] + b[2] for b in boxes) + 30; y2 = max(b[1] + b[3] for b in boxes) + 25
+            intruders += sum(1 for y, (qx, qy, qw, qh) in pos.items() if zone_of(m, y) != bd.get("name")
+                             and qx < x2 and qx + qw > x1 and qy < y2 and qy + qh > y1)
             cells.append(f'<mxCell id="tb{bi}" value="{xesc(bd.get("name", "trust boundary"))}" style="{BOUNDARY}" vertex="1" parent="1">'
                          f'<mxGeometry x="{x1:.0f}" y="{y1:.0f}" width="{x2-x1:.0f}" height="{y2-y1:.0f}" as="geometry"/></mxCell>')
         for x, (px, py, w, h) in pos.items():
@@ -752,6 +803,7 @@ def to_drawio(m):
         if d["expands"] is not None:                    # lower levels: exact ports + placed labels
             geo = page_geometry(m, d, pos, flows)
             d["_metrics"] = page_metrics(geo, pos)
+            if m.get("boundaries"): d["_metrics"]["zone_intruders"] = intruders
             for ei, e in enumerate(geo, 1):
                 f = e["flow"]; a, b = e["a"], e["b"]
                 (x0, y0), (x1, y1) = e["p0"], e["p1"]
@@ -1249,6 +1301,10 @@ def arrange(m, di, copies=None, cols=None, rows=None, iters=40000, seed=7):
     for x in nodes: groups.setdefault(x.split("#")[0], []).append(x)
 
     def centre(cell): return (cell[0] * GX + GX / 2, cell[1] * GY + GY / 2)
+    zmap = {x: zone_of(m, x) for x in nodes}
+    zones = {}
+    for x, zn in zmap.items():
+        if zn: zones.setdefault(zn, []).append(x)
 
     def score(place):
         C = {x: centre(place[x]) for x in nodes}
@@ -1272,6 +1328,12 @@ def arrange(m, di, copies=None, cols=None, rows=None, iters=40000, seed=7):
                     total += 100 + 80 * cosang                          # acute crossings are worse (Huang 2008)
             for x in nodes:
                 if x not in (a, b) and _seg_hits_box(pa, pb, boxes[x]): total += 160
+        if zones:                                                        # a trust zone must hold only its members
+            for zn, mem in zones.items():
+                cs = [place[x] for x in mem]
+                c1, c2 = min(c for c, _ in cs), max(c for c, _ in cs); r1, r2 = min(r for _, r in cs), max(r for _, r in cs)
+                for x in nodes:
+                    if zmap[x] != zn and c1 <= place[x][0] <= c2 and r1 <= place[x][1] <= r2: total += 400
         used_copies = {x for s_ in segs for x in s_}
         total += COPY_COST * sum(1 for x in nodes if "#" in x and x in used_copies)   # copies confuse readers
         return total
@@ -1319,6 +1381,63 @@ def arrange(m, di, copies=None, cols=None, rows=None, iters=40000, seed=7):
     crossings = round(best // 100)
     return orient(m, d, out), best, crossings
 
+def _metrics_for(m, di, pos):
+    """Real page metrics (exact ports, lanes, labels) for diagram di drawn with these positions."""
+    import copy
+    mm = copy.deepcopy(m); mm["diagrams"] = [copy.deepcopy(m["diagrams"][di])]
+    d = mm["diagrams"][0]
+    if pos is None: d.pop("positions", None)
+    else: d["positions"] = pos
+    if d["expands"] is None: d["expands"] = "__ctx__"     # metrics are computed only for lower levels
+    try:
+        to_drawio(mm)
+    except Exception:
+        return None
+    return d.get("_metrics")
+
+def layout_rank(met, pos):
+    """Lexicographic: crossings, lines through shapes, labels on shapes, label overlaps, copies used,
+    then labels on other lines and the longest flow (visual.md ranking)."""
+    if met is None: return (9e9,)
+    copies = sum(1 for x in (pos or {}) if "#" in x)
+    return (met.get("zone_intruders", 0), met["crossings"], met["lines_through_shapes"], met["labels_on_shapes"], met["label_overlaps"],
+            copies, met["labels_on_other_lines"] + met["longest_flow"] / 400)
+
+def _arrange_job(args):
+    m, di, copies, iters, seed = args
+    pos, _, _ = arrange(m, di, copies, iters=iters, seed=seed)
+    return copies, seed, pos, _metrics_for(m, di, pos)
+
+def copy_candidates(m, di):
+    """Copy options worth trying: none, then the busiest entities/stores (4+ flows) one and two at a time."""
+    from collections import Counter
+    d = m["diagrams"][di]; deg = Counter()
+    if d["expands"] is None: return [{}]          # a context diagram with copies confuses beginners
+    for f in d["flows"]:
+        for x in (f["from"], f["to"]):
+            if x not in d["processes"] and kind(m, d, x) in ("entity", "store"): deg[x] += 1
+    busy = [x for x, n in deg.most_common() if n >= 4][:3]
+    opts = [{}] + [{x: 2} for x in busy]
+    if len(busy) >= 2: opts.append({busy[0]: 2, busy[1]: 2})
+    if len(busy) >= 3: opts.append({x: 2 for x in busy})
+    return opts
+
+def auto_layout(m, di, tries=4, iters=15000, workers=None, log=print):
+    """Multi-start arrange (seeds x copy options) in parallel, each result judged by the real page metrics.
+    The plain automatic layout is a candidate too. Returns (positions or None, metrics)."""
+    import os
+    from concurrent.futures import ProcessPoolExecutor
+    jobs = [(m, di, c, iters, s) for c in copy_candidates(m, di) for s in range(1, tries + 1)]
+    base_met = _metrics_for(m, di, None)
+    best = (layout_rank(base_met, None), None, base_met, "automatic layout")
+    with ProcessPoolExecutor(max_workers=workers or max(1, (os.cpu_count() or 2) - 1)) as ex:
+        for copies, seed, pos, met in ex.map(_arrange_job, jobs):
+            r = layout_rank(met, pos)
+            if r < best[0]:
+                best = (r, pos, met, f"arrange copies={copies or 'none'} seed={seed}")
+    log(f"  {len(jobs) + 1} candidates; kept {best[3]}: {json.dumps(best[2])}")
+    return best[1], best[2]
+
 # ----------------------------------------------------------------- cli
 
 def main():
@@ -1334,6 +1453,10 @@ def main():
     ar = sub.add_parser("arrange"); ar.add_argument("model"); ar.add_argument("--diagram", type=int, required=True)
     ar.add_argument("--copies", default="", help="e.g. CLI=2,D2=2"); ar.add_argument("--iters", type=int, default=40000)
     ar.add_argument("--seed", type=int, default=7); ar.add_argument("--write", action="store_true")
+    lo = sub.add_parser("layout"); lo.add_argument("model"); lo.add_argument("--diagram", type=int)
+    lo.add_argument("--tries", type=int, default=4); lo.add_argument("--iters", type=int, default=15000)
+    lo.add_argument("--all", action="store_true", help="also redo pages that already have positions")
+    lo.add_argument("--write", action="store_true")
     im = sub.add_parser("import"); im.add_argument("files", nargs="+"); im.add_argument("-o", "--out")
     im.add_argument("--check", action="store_true")
     a = ap.parse_args()
@@ -1374,7 +1497,7 @@ def main():
         for d in m["diagrams"]:
             if "_metrics" in d:
                 print(diagram_title(m, d)); print("  " + json.dumps(d["_metrics"], ensure_ascii=False))
-        print("Targets: crossings 0 (else angle near 90), lines_through_shapes 0, label_overlaps 0, labels_on_shapes 0, "
+        print("Targets: zone_intruders 0, crossings 0 (else angle near 90), lines_through_shapes 0, label_overlaps 0, labels_on_shapes 0, "
               "labels_on_other_lines as low as possible. See references/visual.md")
         return
     if a.cmd == "orient":
@@ -1383,6 +1506,23 @@ def main():
         raw["diagrams"][a.diagram]["positions"] = orient(m, d, d["positions"])
         with open(a.model, "w", encoding="utf-8") as f: json.dump(raw, f, ensure_ascii=False, indent=2)
         print("positions re-oriented"); return
+    if a.cmd == "layout":
+        raw = json.load(open(a.model, encoding="utf-8"))
+        idx = [a.diagram] if a.diagram is not None else range(len(m["diagrams"]))
+        for di in idx:
+            d = m["diagrams"][di]
+            if d.get("positions") and not a.all and a.diagram is None:
+                print(f"{diagram_title(m, d)}: has positions, kept (use --all to redo)"); continue
+            if d["expands"] is None: continue          # the context page has its own radial layout
+            print(diagram_title(m, d))
+            pos, met = auto_layout(m, di, tries=a.tries, iters=a.iters)
+            if pos is not None: raw["diagrams"][di]["positions"] = pos
+            else: raw["diagrams"][di].pop("positions", None)
+        if a.write:
+            with open(a.model, "w", encoding="utf-8") as f: json.dump(raw, f, ensure_ascii=False, indent=2)
+            print(f"positions written into {a.model}")
+        else: print("(dry run: add --write to save)")
+        return
     if a.cmd == "arrange":
         cp = {k: int(v) for k, v in (x.split("=") for x in a.copies.split(",") if x)}
         pos, sc, _ = arrange(m, a.diagram, cp, iters=a.iters, seed=a.seed)

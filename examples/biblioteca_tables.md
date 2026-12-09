@@ -9,11 +9,19 @@
 | Cota do livro | ? | fluxo |
 | Dados de inscrição | Nome + Turma + (Email) + Telefone | fluxo |
 | Dados de livro | Título + Autor + Cota + Número de exemplares | fluxo |
+| Dados do exemplar | Cota + Título + Estado do exemplar |  |
+| Data de empréstimo | * calculado: data de hoje * |  |
+| Data limite | * calculado: data de empréstimo + 15 dias * |  |
+| Data limite de levantamento | * calculado: data do aviso + 3 dias * |  |
 | Devolução | Cartão de leitor + Cota do livro | fluxo |
+| Dias de atraso | * calculado: hoje - data limite * |  |
 | Empréstimos | {Número de leitor + Cota + Data de empréstimo + Data limite + (Data de devolução)} | depósito |
 | Exemplar disponível | Cota do livro + Título | fluxo |
 | Leitores | {@Número de leitor + Nome + Turma + (Email) + Telefone} | depósito |
 | Livros | {Cota + Título + Autor + Estado do exemplar} | depósito |
+| Mês | * calculado: mês anterior ao relatório * |  |
+| Número de atrasos | * calculado: contagem em Empréstimos * |  |
+| Número de empréstimos | * calculado: contagem em Empréstimos * |  |
 | Número de leitor | ? | fluxo |
 | Pedido de empréstimo | Cartão de leitor + Cota do livro | fluxo |
 | Pedido de reserva | Cartão de leitor + Título | fluxo |

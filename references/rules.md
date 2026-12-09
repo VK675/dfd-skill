@@ -50,6 +50,12 @@
 | D02 | A dictionary entry is used by no flow or store: typo or renamed flow. |
 | D03 | A store has no entry (`Store = {record fields}`): its fields are what the ER model will need. |
 
+## Field ledger (G), info level, own method
+
+| Code | Meaning |
+|---|---|
+| G01 | A process sends a flow whose dictionary entry contains an elementary field that none of its inputs carries (input flows, stores it reads, expanded through the dictionary). A possible **grey hole**: the field comes from nowhere. Fix: add the input or store read that brings it, or, if the process computes it (total, due date, count), define the field as `"* calculated: ... *"` (also `* computed *`, `* calculado *`, `* вычисляется *`). Runs only for processes whose inputs **and** the output are all defined in the dictionary, so a missing dictionary never causes it; on the context diagram the system's memory is hidden, so read G01 there as "which input brings this, or is it calculated?". |
+
 ## Balancing (B)
 | Code | Sev | Meaning | Fix |
 |---|---|---|---|

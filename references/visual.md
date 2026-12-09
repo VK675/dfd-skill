@@ -21,7 +21,8 @@ Evidence-ranked rules for layout and style. Raw research: `research/05-perceptio
 | Short flows, few very long ones | arrange: length + extra cost past 2.2 grid cells | `longest_flow`, `length_cv` |
 | Rows and columns | grid placement (320×210 px cells) | positions on the grid |
 | Reading direction | `orient` picks the mirror image where 1.0 starts top-left and process→process flows go right/down | look at the PNG |
-| Copies instead of long lines | `--copies CLI=2,D2=2`: each flow uses the nearest copy; copies marked `*`; at most 2–3 per element (evidence mixed: Henry 2008 [S]) | compare `metrics` with and without copies |
+| Trust zones | arrange penalises any element inside a zone it does not belong to | `zone_intruders` = 0 |
+| Copies instead of long lines | `layout` tries them automatically (`arrange --copies CLI=2,D2=2` by hand): each flow uses the nearest copy; copies marked `*`; at most 2–3 per element (evidence mixed: Henry 2008 [S]) | compare `metrics` with and without copies |
 | Parallel flows | straight lanes 24 px apart with exact border points (`exitPerimeter=0`); no kinks | zoom the PNG |
 | Labels | candidate positions along / beside the flow, scored against shapes, other labels and other lines; nearest-flow test so a label is never read as another flow's | `label_overlaps`, `labels_on_shapes` = 0; `labels_on_other_lines` low |
 | Same type = same shape, size, fill | fixed style table | — |
@@ -31,7 +32,7 @@ Evidence-ranked rules for layout and style. Raw research: `research/05-perceptio
 
 ## Workflow for a dense page (≈8 processes, 40+ flows)
 
-1. `python3 scripts/dfd.py arrange model.json --diagram N --copies CLI=2,BAL=2,D2=2 --seed 1 --write` (40k iterations ≈ 1–2 min). Run 4–8 variants in parallel (different `--copies` / `--seed`) and keep the best by `metrics`, not by the internal score.
+1. `python3 scripts/dfd.py layout model.json --write` does the search for you: for each decomposition page it runs `arrange` with 4 seeds × copy options (none, each entity/store with 4+ flows, the busiest two and three together) in parallel, scores every result with the **real** page metrics and keeps the best (zone intruders, crossings, lines through shapes, labels on shapes, label overlaps, copies, then labels on lines and length). Tested on three domains: library (pt, 7 processes), web shop (en, trust zones), clinic (ru, 8 processes / 36 flows: 16 crossings → 0, 3 copies). Manual `arrange --copies ... --seed` stays for experiments.
 2. `python3 scripts/dfd.py metrics model.json` → crossings 0, lines through shapes 0, labels on shapes 0.
 3. Render (`preview.py --scale 2`), look at it, then give the PNG to a **fresh reader** (`agents/dfd-viewer.md`): first glance, three path-tracing tasks, unattachable labels. A fix is only kept if the metrics stay the same and the reader's problems go away.
 4. Last touch: `"label_at"` on one flow, or swap two cells by hand in `"positions"` and re-run `metrics`.

@@ -4,17 +4,21 @@
 |---|---|---|
 | Amount due | Order number + Total | flow |
 | Customers | {@Customer id + Name + Email + Password hash + Address} | store |
+| Expected date | * computed: order date + delivery days * |  |
+| Expiry | * computed: login time + 30 min * |  |
 | Login | Email + Password | flow |
 | Order | Customer id + {Product id + Quantity} + Delivery address | flow |
 | Order confirmation | Order number + Total + Expected date | flow |
 | Orders | {@Order number + Customer id + {Product id + Quantity} + Status} | store |
-| Payment request | Order number + Amount | flow |
+| Payment request | Order number + Total | flow |
 | Payment result | Order number + [Paid \| Refused] | flow |
 | Pick list | Order number + {Product id + Quantity} | flow |
 | Products | {@Product id + Name + Price + Stock} | store |
 | Registration | Name + Email + Password + Address | flow |
 | Session | Customer id + Expiry | flow |
 | Shipping notice | Order number + Tracking code | flow |
+| Stored credentials | Customer id + Password hash |  |
+| Total | * computed: sum of Price x Quantity * |  |
 
 ## CRUD matrix (process × store)
 

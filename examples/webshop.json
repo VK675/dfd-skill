@@ -39,7 +39,7 @@
   "dictionary": {
     "Order": "Customer id + {Product id + Quantity} + Delivery address",
     "Order confirmation": "Order number + Total + Expected date",
-    "Payment request": "Order number + Amount",
+    "Payment request": "Order number + Total",
     "Payment result": "Order number + [Paid | Refused]",
     "Pick list": "Order number + {Product id + Quantity}",
     "Shipping notice": "Order number + Tracking code",
@@ -49,7 +49,11 @@
     "Customers": "{@Customer id + Name + Email + Password hash + Address}",
     "Registration": "Name + Email + Password + Address",
     "Session": "Customer id + Expiry",
-    "Amount due": "Order number + Total"
+    "Amount due": "Order number + Total",
+    "Total": "* computed: sum of Price x Quantity *",
+    "Expected date": "* computed: order date + delivery days *",
+    "Expiry": "* computed: login time + 30 min *",
+    "Stored credentials": "Customer id + Password hash"
   },
   "diagrams": [
     {
@@ -58,14 +62,60 @@
         "0": "Web shop"
       },
       "flows": [
-        {"from": "CUS", "to": "0", "name": "Registration", "data": "PII", "protocol": "HTTPS"},
-        {"from": "CUS", "to": "0", "name": "Login", "data": "secret", "protocol": "HTTPS"},
-        {"from": "CUS", "to": "0", "name": "Order", "data": "PII", "protocol": "HTTPS", "auth": "session"},
-        {"from": "0", "to": "CUS", "name": "Order confirmation", "data": "PII", "protocol": "e-mail", "encrypted": false},
-        {"from": "0", "to": "PSP", "name": "Payment request", "protocol": "HTTPS", "auth": "API key"},
-        {"from": "PSP", "to": "0", "name": "Payment result", "protocol": "webhook", "auth": "signature"},
-        {"from": "0", "to": "WH", "name": "Pick list"},
-        {"from": "WH", "to": "0", "name": "Shipping notice"}
+        {
+          "from": "CUS",
+          "to": "0",
+          "name": "Registration",
+          "data": "PII",
+          "protocol": "HTTPS"
+        },
+        {
+          "from": "CUS",
+          "to": "0",
+          "name": "Login",
+          "data": "secret",
+          "protocol": "HTTPS"
+        },
+        {
+          "from": "CUS",
+          "to": "0",
+          "name": "Order",
+          "data": "PII",
+          "protocol": "HTTPS",
+          "auth": "session"
+        },
+        {
+          "from": "0",
+          "to": "CUS",
+          "name": "Order confirmation",
+          "data": "PII",
+          "protocol": "e-mail",
+          "encrypted": false
+        },
+        {
+          "from": "0",
+          "to": "PSP",
+          "name": "Payment request",
+          "protocol": "HTTPS",
+          "auth": "API key"
+        },
+        {
+          "from": "PSP",
+          "to": "0",
+          "name": "Payment result",
+          "protocol": "webhook",
+          "auth": "signature"
+        },
+        {
+          "from": "0",
+          "to": "WH",
+          "name": "Pick list"
+        },
+        {
+          "from": "WH",
+          "to": "0",
+          "name": "Shipping notice"
+        }
       ]
     },
     {
@@ -77,25 +127,153 @@
         "4": "Fulfil order"
       },
       "flows": [
-        {"from": "CUS", "to": "1", "name": "Registration", "data": "PII", "protocol": "HTTPS"},
-        {"from": "1", "to": "D3", "name": "New customer"},
-        {"from": "CUS", "to": "1", "name": "Login", "data": "secret", "protocol": "HTTPS"},
-        {"from": "D3", "to": "1", "name": "Password hash"},
-        {"from": "1", "to": "2", "name": "Session"},
-        {"from": "CUS", "to": "2", "name": "Order", "data": "PII", "protocol": "HTTPS", "auth": "session"},
-        {"from": "D1", "to": "2", "name": "Price and stock"},
-        {"from": "2", "to": "D2", "name": "New order"},
-        {"from": "2", "to": "3", "name": "Amount due"},
-        {"from": "3", "to": "PSP", "name": "Payment request", "protocol": "HTTPS", "auth": "API key"},
-        {"from": "PSP", "to": "3", "name": "Payment result", "protocol": "webhook", "auth": "signature"},
-        {"from": "3", "to": "D2", "name": "Payment status"},
-        {"from": "3", "to": "CUS", "name": "Order confirmation", "data": "PII", "protocol": "e-mail", "encrypted": false},
-        {"from": "D2", "to": "4", "name": "Paid orders"},
-        {"from": "4", "to": "WH", "name": "Pick list"},
-        {"from": "WH", "to": "4", "name": "Shipping notice"},
-        {"from": "4", "to": "D2", "name": "Order status"},
-        {"from": "4", "to": "D1", "name": "Stock level"}
-      ]
+        {
+          "from": "CUS",
+          "to": "1",
+          "name": "Registration",
+          "data": "PII",
+          "protocol": "HTTPS"
+        },
+        {
+          "from": "1",
+          "to": "D3",
+          "name": "New customer"
+        },
+        {
+          "from": "CUS",
+          "to": "1",
+          "name": "Login",
+          "data": "secret",
+          "protocol": "HTTPS"
+        },
+        {
+          "from": "D3",
+          "to": "1",
+          "name": "Stored credentials"
+        },
+        {
+          "from": "1",
+          "to": "2",
+          "name": "Session"
+        },
+        {
+          "from": "CUS",
+          "to": "2",
+          "name": "Order",
+          "data": "PII",
+          "protocol": "HTTPS",
+          "auth": "session"
+        },
+        {
+          "from": "D1",
+          "to": "2",
+          "name": "Price and stock"
+        },
+        {
+          "from": "2",
+          "to": "D2",
+          "name": "New order"
+        },
+        {
+          "from": "2",
+          "to": "3",
+          "name": "Amount due"
+        },
+        {
+          "from": "3",
+          "to": "PSP",
+          "name": "Payment request",
+          "protocol": "HTTPS",
+          "auth": "API key"
+        },
+        {
+          "from": "PSP",
+          "to": "3",
+          "name": "Payment result",
+          "protocol": "webhook",
+          "auth": "signature"
+        },
+        {
+          "from": "3",
+          "to": "D2",
+          "name": "Payment status"
+        },
+        {
+          "from": "3",
+          "to": "CUS",
+          "name": "Order confirmation",
+          "data": "PII",
+          "protocol": "e-mail",
+          "encrypted": false
+        },
+        {
+          "from": "D2",
+          "to": "4",
+          "name": "Paid orders"
+        },
+        {
+          "from": "4",
+          "to": "WH",
+          "name": "Pick list"
+        },
+        {
+          "from": "WH",
+          "to": "4",
+          "name": "Shipping notice"
+        },
+        {
+          "from": "4",
+          "to": "D2",
+          "name": "Order status"
+        },
+        {
+          "from": "4",
+          "to": "D1",
+          "name": "Stock level"
+        }
+      ],
+      "positions": {
+        "1": [
+          125,
+          355
+        ],
+        "2": [
+          445,
+          355
+        ],
+        "3": [
+          765,
+          355
+        ],
+        "4": [
+          765,
+          775
+        ],
+        "CUS": [
+          450,
+          160
+        ],
+        "D3": [
+          100,
+          593
+        ],
+        "D1": [
+          420,
+          593
+        ],
+        "D2": [
+          740,
+          593
+        ],
+        "PSP": [
+          770,
+          160
+        ],
+        "WH": [
+          1090,
+          790
+        ]
+      }
     }
   ]
 }

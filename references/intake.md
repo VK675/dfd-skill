@@ -1,0 +1,69 @@
+# Questions to ask the user (about the job, not the system)
+
+`questions.md` interviews the *organisation* (what data flows where). This file is about the *person in front of you*: what they need, what they already have, which conventions they will be judged by, and how much help they want. Wrong answers here waste the whole session: a perfect DFD in the wrong notation, a drawn diagram a student had to draw alone, a threat model nobody can update.
+
+## How to ask
+- One message, at most 4 questions, each with a default in brackets so "ok" is a valid answer.
+- Read before asking: the brief, the course template, an existing diagram, the repo. Never ask what those answer.
+- Ask the rest **when it becomes relevant** (marked *later*), not up front.
+- Headless / cannot ask: choose the default, write it under **Assumptions**, continue.
+
+## Tier 1: always settle (Step 0 of SKILL.md)
+
+| # | Question (plain words) | Default | Changes |
+|---|---|---|---|
+| U1 | What is this for: understanding DFDs, an assignment, or a real system (design review, threat model, audit, onboarding)? | assignment if a course is mentioned, else real system | coach vs build vs engineer mode |
+| U2 | How much should I do? **teach** (explain + quiz) / **coach** (you draw, I give hints) / **review** (you draw, I mark it) / **draft** (I draw, you correct) | coach for graded work, draft otherwise | the help ladder below |
+| U3 | What do you already have: a brief, interview notes, a teacher's template or rubric, an old diagram, code? Send them. | nothing | document analysis first; fewer questions later |
+| U4 | Which conventions does your course/team use: what is "level 0" (the context diagram or the first decomposition), circles or rounded boxes, which language for labels? | follow the template; else context-is-0 in pt courses, context-then-0 in en; Yourdon | titles, shapes, language |
+
+## Tier 2: ask when unknown and it matters
+
+| # | Question | Default | Ask when |
+|---|---|---|---|
+| U5 | Who reads it: a teacher, your team, an auditor, a client? | teacher/team | before choosing detail and wording |
+| U6 | How many levels are required, and which processes must be decomposed? | context + level 1 + one level 2 for the busiest process | before Build |
+| U7 | Which tool will you open it in, or hand it in as: draw.io, Lucidchart, Visio, Miro, paper, a PDF/Word report, Markdown/GitHub? | draw.io + PNG | before output |
+| U8 | Logical (what the system must do) or physical (who/what does it: apps, e-mail, Excel)? Current system or the proposed one? | logical, proposed | before naming flows |
+| U9 | Is there a rubric or a list of mandatory items (data dictionary, process descriptions, minispecs, event list, one sentence per flow)? | dictionary + event list | before delivering |
+| U10 | Does your course have house rules that differ from the textbook (stores on the context diagram, repeated entities allowed, store ids D1/F1/M1, numbering 1 vs 1.0, unnamed store flows)? | textbook rules | first review; ask instead of marking it wrong |
+| U11 | How well do you know DFDs already: first time / did one before / use them at work? | first time if a student | explanation depth, examples |
+| U12 | Deadline or time you have? | — | when the job is big; scope the help |
+
+## Tier 3: engineer mode
+
+| # | Question | Default |
+|---|---|---|
+| E1 | Scope: whole product, one service, or one feature/change? | one feature |
+| E2 | Why now: new design, security review, compliance (PCI DSS, GDPR art. 30, ISO 27001, SOC 2), incident, onboarding? | design review |
+| E3 | Which threat framework, if any: STRIDE, LINDDUN (privacy), PASTA, the team's own checklist? | STRIDE per element |
+| E4 | What is the source of truth I may read: repo, OpenAPI, IaC (Terraform, k8s), architecture diagram? | the repo |
+| E5 | Where will the diagram live and who owns it (repo path, wiki, threat-model tool)? Format: Mermaid in git, JSON model, draw.io, Threat Dragon? | Mermaid + JSON in the repo |
+| E6 | Which data classes exist in your company (public / internal / confidential / PII / card data / secrets)? | PII, secret, card data, internal |
+| E7 | What is out of scope (shared platform, identity provider, cloud provider internals)? | shared platforms as external entities |
+
+## Checkpoint questions (during the work)
+
+| When | Ask |
+|---|---|
+| After the context draft | "Is everything outside the circle really outside your system? Is anyone missing who sends or gets information?" |
+| Before level 1 | "These are the events I found (list). Any that happen because time passes, or when something goes wrong?" |
+| Before decomposing further | "Which process is the hardest to explain in one paragraph? That one gets a level 2." |
+| Before delivery | "Paper size / slide / screen? Need a legend, page numbers, your names on it? Any data on it that must not be shared?" |
+| After review findings | "Do you want all findings now, or the three most important first?" |
+
+## The help ladder (answer to U2)
+
+| Level | You do | You never do |
+|---|---|---|
+| teach | explain one idea, example from a *different* domain, 1–2 check questions | solve their case |
+| coach | ask the next question, point at a rule, hint as a question | write their flow names or draw their diagram |
+| review | run the checks, report where/why/how-to-fix | redraw it |
+| draft | build the model and diagrams, list assumptions, ask them to correct | hide assumptions |
+
+Move down the ladder only when the user asks. If a graded-work user asks for a draft, say once that it is their graded work, then do what they decide (SKILL.md, Coach mode).
+
+## Why these questions (evidence)
+- Level naming and notation differ between textbooks (DeMarco/Yourdon vs many Portuguese/Brazilian courses, Lucidchart) and are a common source of lost marks: `theory.md`.
+- Requirements practice starts with stakeholders, purpose and existing documents before content (IIBA BABOK elicitation: prepare → conduct → confirm; document analysis first): `questions.md`.
+- Engineer DFDs exist to be kept alive and to feed threat work items (Microsoft SDL, OWASP Threat Modeling Cheat Sheet): `industry.md`. Ownership and location (E5) decide whether that happens.
