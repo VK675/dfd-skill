@@ -12,7 +12,7 @@
 | 10 | BILL Billing accounts | store | Support platform |  | T R I D |  | | |
 | 11 | LOG Audit log | store | Support platform |  | T R I D |  | | |
 | 12 | Customer → Answer customer: Chat message [PII · HTTPS · session] | flow (crosses boundary) | Internet (untrusted) → Support platform | PII | T I D | T: untrusted input - validated where it enters Answer customer?; D: what if it stops or floods? | | |
-| 13 | Answer customer → Customer: Answer [HTTPS] | flow (crosses boundary) | Support platform → Internet (untrusted) |  | T I D | D: what if it stops or floods? | | |
+| 13 | Answer customer → Customer: Answer [HTTPS] | flow (crosses boundary) | Support platform → Internet (untrusted) |  | T I D | T/S: can Customer tell a real 'Answer' from a forged one (commands, actuators, payments)?; D: what if it stops or floods? | | |
 | 14 | Answer customer → LLM provider: Prompt [PII · HTTPS · API key] | flow (crosses boundary) | Support platform → AI vendor | PII | T I D | I: PII leaves to LLM provider - needed? minimised?; D: what if it stops or floods? | | |
 | 15 | LLM provider → Answer customer: Completion [HTTPS] | flow (crosses boundary) | AI vendor → Support platform |  | T I D | S: anyone can pretend to be LLM provider (no auth noted); T: untrusted input - validated where it enters Answer customer?; D: what if it stops or floods? | | |
 | 16 | Support staff → Publish help article: Article [HTTPS · SSO] | flow (crosses boundary) | Staff network → Support platform |  | T I D | T: untrusted input - validated where it enters Publish help article?; D: what if it stops or floods? | | |

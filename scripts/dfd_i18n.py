@@ -20,7 +20,7 @@ HEAD = {
         "G01": "possível buraco cinzento (campo sem origem)", "S01": "id desconhecido", "S02": "fluxo entre processos de outra página",
         "S03": "decompõe um processo que não existe", "S05": "o mesmo id para dois elementos", "S06": "duas decomposições do mesmo processo",
         "S07": "tipo de IA desconhecido", "E01": "cruza a fronteira sem protocolo/autenticação",
-        "E02": "dados classificados em texto simples", "E03": "classificação perdida no filho", "E04": "conteúdo não confiável controla um agente",
+        "E02": "dados classificados em texto simples", "E03": "classificação perdida no filho", "E04": "conteúdo não confiável controla um agente", "E05": "protocolo sem cifra através da fronteira",
     },
     "ru": {
         "R01": "поток между двумя внешними сущностями", "R02": "сущность связана с хранилищем напрямую",
@@ -41,7 +41,7 @@ HEAD = {
         "S03": "декомпозиция несуществующего процесса", "S05": "один id у двух элементов", "S06": "две декомпозиции одного процесса",
         "S07": "неизвестный тип ИИ", "E01": "пересекает границу без протокола/аутентификации",
         "E02": "классифицированные данные открытым текстом", "E03": "классификация потеряна в дочернем потоке",
-        "E04": "недоверенный ввод управляет агентом",
+        "E04": "недоверенный ввод управляет агентом", "E05": "незашифрованный протокол через границу",
     },
 }
 

@@ -458,9 +458,17 @@ def check(m):
             seen_e.add(key)
             W = diagram_title(m, f["_d"]); nm = f.get("name") or "(record)"
             if crosses(m, f):
+                if plain_protocol(f) and f.get("encrypted") is not True and f.get("encrypted") is not False:
+                    add("info" if f.get("accepted_risk") else ("error" if f.get("data") else "warn"), "E05", W,
+                        f"'{nm}' crosses a trust boundary over {f['protocol']}, which is not encrypted"
+                        + (f" and carries {f['data']}" if f.get("data") else "") + ": use the TLS variant (HTTPS, MQTTS, SFTP...) "
+                        "or record the accepted risk")
                 if f.get("encrypted") is False and f.get("data"):
                     add("info" if f.get("accepted_risk") else "error", "E02", W, f"'{nm}' carries {f['data']} across a trust boundary in plaintext: encrypt it in transit, "
                         "or record the accepted risk with an owner (\"accepted_risk\" on the flow)" + (f"; accepted: {f['accepted_risk']}" if f.get("accepted_risk") else ""))
+                if f.get("auth") and no_auth(f) and kind_any(m, f["from"]) == "entity":
+                    add("info", "E01", W, f"'{nm}' enters from {label(m, f['from'])} with auth '{f['auth']}': a recorded decision; "
+                        "the worksheet lists spoofing/tampering for it (rate limits, validation, abuse handling?)")
                 if f.get("protocol") and not f.get("auth") and kind_any(m, f["from"]) == "entity" and not ai_kind(m, f["from"]):
                     add("warn", "E01", W, f"'{nm}' enters from {label(m, f['from'])} over {f['protocol']} with no authentication noted "
                         "(webhooks and forms too): who proves the sender is who it says?")
@@ -900,6 +908,15 @@ def flow_tags(f):
 
 FLOW_ATTRS = (("data", "dfdData"), ("protocol", "dfdProtocol"), ("auth", "dfdAuth"), ("accepted_risk", "dfdRisk"),
               ("validated", "dfdValidated"), ("human_approval", "dfdHuman"))
+
+PLAIN_PROTO = re.compile(r"^(http|ftp|telnet|smtp|mqtt|ws|ldap|snmp v?[12]c?|snmp|tftp|amqp|coap|modbus|rtsp|pop3|imap)$")
+def plain_protocol(f):
+    """Protocol written without TLS (HTTP, MQTT, FTP, telnet...)."""
+    p_ = norm(f.get("protocol") or "")
+    return bool(PLAIN_PROTO.match(p_)) or "plaintext" in p_ or "unencrypted" in p_
+
+def no_auth(f):
+    return not f.get("auth") or bool(re.match(r"^(none|no|nenhum[a]?|sem|anonymous|anonimo|public|publico|нет|без)\b", norm(f["auth"])))
 
 def flow_attr_style(f):
     out = "".join(f"{k}={urllib.parse.quote(str(f[a]), safe='')};" for a, k in FLOW_ATTRS if f.get(a))
@@ -1354,8 +1371,14 @@ def data_classes(m):
 def threat_candidates(m, f):
     """Concrete starting points from the flow's annotations; the analyst confirms or drops each one."""
     t = []
-    if f.get("encrypted") is False: t.append("I: readable in transit (plaintext)" + (f" - carries {f['data']}" if f.get("data") else ""))
-    if not f.get("auth") and kind_any(m, f["from"]) == "entity": t.append(f"S: anyone can pretend to be {label(m, f['from'])} (no auth noted)")
+    if f.get("encrypted") is False or (plain_protocol(f) and f.get("encrypted") is not True):
+        t.append("I: readable in transit (plaintext" + (f", {f['protocol']}" if plain_protocol(f) else "") + ")"
+                 + (f" - carries {f['data']}" if f.get("data") else ""))
+        t.append("T: can be changed on the way (no TLS, no signature?)")
+    if no_auth(f) and kind_any(m, f["from"]) == "entity":
+        t.append(f"S: anyone can pretend to be {label(m, f['from'])} (" + (f"auth: {f['auth']}" if f.get("auth") else "no auth noted") + ")")
+    if no_auth(f) and kind_any(m, f["to"]) == "entity":
+        t.append(f"T/S: can {label(m, f['to'])} tell a real '{f.get('name', '')}' from a forged one (commands, actuators, payments)?")
     if kind_any(m, f["from"]) == "entity" and kind_any(m, f["to"]) == "process":
         t.append(f"T: untrusted input - validated where it enters {label(m, f['to'])}?")
     if kind_any(m, f["to"]) == "entity" and f.get("data"): t.append(f"I: {f['data']} leaves to {label(m, f['to'])} - needed? minimised?")
@@ -2245,7 +2268,7 @@ def diff_models(a, b):
 
 # what a student should fix first: meaning before form (boundary, flow logic, balancing, then numbering and names)
 TEACH_ORDER = ["R01", "R02", "R03", "R05", "R06", "R09", "R10", "B01", "B02", "B03", "B06", "B05", "R13", "R14", "R15", "S05", "S06",
-               "R04", "E02", "E04", "B04", "R07", "R08", "R16", "T02", "N10", "E01", "E03", "R11", "S03", "R12", "N03", "N04", "D00"]
+               "R04", "E02", "E05", "E04", "B04", "R07", "R08", "R16", "T02", "N10", "E01", "E03", "R11", "S03", "R12", "N03", "N04", "D00"]
 
 def teach_weight(i):
     c = i["code"]

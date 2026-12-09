@@ -142,7 +142,7 @@ class ManualLayout(unittest.TestCase):
 FIX = os.path.join(HERE, "fixtures")
 TEACH_CODES = ["R01", "R02", "R03", "R04", "R05", "R06", "R07", "R08", "R09", "R10", "R11", "R12", "R13", "R14", "R15", "R16",
                "B01", "B02", "B03", "B04", "B05", "B06", "N01", "N02", "N03", "N04", "N05", "N06", "N07", "N08", "N09", "N10",
-               "T01", "T02", "D00", "D01", "D02", "D03", "G01", "S01", "S02", "S03", "S05", "S06", "S07", "E01", "E02", "E03", "E04"]
+               "T01", "T02", "D00", "D01", "D02", "D03", "G01", "S01", "S02", "S03", "S05", "S06", "S07", "E01", "E02", "E03", "E04", "E05"]
 
 class NonLatin(unittest.TestCase):
     """Regression: norm() used to drop every non-ASCII letter, so all Russian names compared equal."""
@@ -349,6 +349,15 @@ class Engineer(unittest.TestCase):
         row = "Answer customer → Change billing plan: Plan change request"
         self.assertNotIn(row, dfd.to_stride(m))
         self.assertIn(row, dfd.to_stride(m, all_flows=True))
+
+    def test_plaintext_protocols_and_auth_none(self):
+        m = dfd.load(os.path.join(EX, "webshop.json"))
+        f = next(f for f in m["diagrams"][1]["flows"] if f["name"] == "Order")
+        f["protocol"] = "HTTP"
+        self.assertIn(("error", "E05"), codes(m))
+        txt = dfd.to_stride(m)
+        self.assertIn("readable in transit (plaintext, HTTP)", txt)
+        self.assertIn("anyone can pretend to be Customer (auth: none (public))", txt)
 
     def test_stride_uses_inherited_zone_and_gives_candidates(self):
         txt = dfd.to_stride(dfd.load(os.path.join(EX, "webshop.json")))
