@@ -38,3 +38,8 @@ Student: system = software only or whole organisation?; fixed list/sample answer
 1. Read agent tool manifests (MCP tool schemas with readOnlyHint/destructiveHint/openWorldHint) into agent→tool flows; CI diff fails on an unmodelled write tool.
 2. Consequence classes on flows (money, hardware, broadcast) scaling E04 severity and human_approval needs.
 3. Source-traced elements (brief line per element) → untraceable scope + brief coverage % in grade instead of name equality.
+
+## Status after fixing (2026-12-09, night)
+Fixed: 1 dfdKind + round-trip test for all examples · 2 B06 partial split · 3 one shared rule (record keys @, bare ids, status) for G01 and lineage · 4 E05 plaintext protocols, auth "none" understood, T/S candidates into entities · 5 grade Names section · 6 reference match keeps process 0 whatever its name, also by number · 7 hand-drawn "D1 | name" box = store + note · 8 English nominalisations (Route planning...) · 9 pt "se" · 10 labels/titles/legend/verbs for es fr de it; messages still English details · 11 every taint path, injection through gateways · 12 append-only/audit stores · 13 orient checks, --write · 14 preview --offline message + exit 2 · 15 --rules on layout/arrange/stories/orient · 16 S10 context id, S06 two contexts · 17 S01 zone/ai typos, S09 two zones · 18 README + agent fallback · 19 N09 brackets · 20 grade dedupe, hidden ?ids, word cut · 21 provider-like entities answer · 22 titles skipped on re-import · 23 G-S store width · 24 stories on every decomposition page · 25 coach domain, Step 0 wording, grammar. Overclaims fixed (approaches §1, §5d).
+Open: full translation of message details; labels on zone borders; manifest import / consequence classes / source tracing (ideas).
+Intake: U22–U24, T5–T6, E17–E21.

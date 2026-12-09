@@ -38,7 +38,12 @@
 | U19 | Will you hand in all levels, or only one page (e.g. level 1)? | all levels the brief asks for | scope of checks: a single page gets no context balancing (S03 is then only a note) |
 | U20 | Does any step happen outside the system (payment at the bank, approval by another department, a phone call)? | ask per story | boundary; such steps are outside steps in `stories` |
 | U21 | Is any store owned and filled by another system (a ministry database, the school portal)? | no | another system's data is an external entity you query, not your store (avoids a read-only store, R07) |
+| U22 | Is "the system" only the software, or the whole organisation with its staff? | the software plus the work it automates; staff who only use it are entities | the most frequent boundary error: employees as entities vs processes |
+| U23 | Did the teacher give a fixed list of processes or entities, or a sample answer? | no | what may be suggested; how to read `grade --reference` |
+| U24 | What did you lose marks for last time? | — | which problems go first in the coach reply |
 | T1 | (teacher) Per-student reports, a class summary of common errors, or both? Rubric with weights? Your own reference model? | both; no weights | before `grade` |
+| T5 | (teacher) Should naming notes (noun process names, "dados", Excel) count, and how many points per code? | they count as notes, no points | how to read the Names section of `grade`; weights for a rubric |
+| T6 | (teacher) May student names appear in the reports and class table, or anonymise? | anonymise before sharing | file names used as row names |
 | T2 | (teacher) In which language should the reports be, and will students read them directly? | the class language; written to be read by students | `grade --lang`, tone of the messages |
 | T3 | (teacher) How do submissions arrive: .drawio, PNG/PDF, Lucidchart/Visio exports? | .drawio | `grade` reads .drawio/.json; images must be transcribed first (one by one, with the student's file name) |
 | T4 | (teacher) Must names match the brief exactly, or are synonyms fine? | synonyms fine | how to read the reference comparison: exact names count; the near-match list shows synonyms and typos |
@@ -60,6 +65,11 @@
 | E13 | (if E9) Which tools can the agent call, under which identity, and which of them change data or send messages? Does any write run without a person approving it? | read-only tools; writes need approval | LLM06 excessive agency; `human_approval` flags |
 | E14 | (if E9) Who provides the model? Does the provider keep prompts (zero-retention, DPA, region)? | assume it keeps them 30 days | LLM02, LLM03, GDPR transfers |
 | E15 | (if E9) Which content reaches the model's context: user text, retrieved documents (who can write them?), tool output, e-mails? | everything listed is untrusted | indirect-injection boundaries, `retrieval` stores |
+| E17 | (if E9) Which agent actions are irreversible or move money, hardware or many messages (refunds, valves, bulk e-mail)? | treat every write as reversible only if it is logged and undoable | which `human_approval` flags are needed; severity of E04 |
+| E18 | (if E9) Where is model output rendered or executed: HTML, markdown, SQL, shell, another user's screen? | shown to the same user as text | LLM05 improper output handling becomes concrete |
+| E19 | (if E9) Is the retrieval store shared between customers/tenants? Who can upload into it? | shared, staff upload | LLM08 access control per document, LLM04 poisoning |
+| E20 | (if E9) Are prompts, completions and tool calls logged, where, and for how long? | logged 30 days | PII at rest in logs, GDPR retention, a log store in the model |
+| E21 | What does "auth" mean on each hop (user-delegated or service identity)? Is any hop plain HTTP/MQTT inside the network? | service identity inside, user session at the edge | `auth` and `protocol` values; E05 for plaintext hops |
 | E10 | Is there an existing threat model or DFD to update? What changed since: new service, third party, data class, boundary? | start fresh | delta modelling; `dfd.py diff old.json new.json` |
 | E11 | Where do findings go (Jira, GitHub issues) and who owns each? | GitHub issues, owner = service owner | a session is done only when work items exist (Microsoft SDL) |
 | E12 | Which jurisdictions and regulations apply (GDPR, HIPAA, PCI DSS, data residency)? | GDPR if EU users | classification tags, which crossings matter, art. 30 / PCI 1.2.4 views |
