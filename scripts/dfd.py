@@ -2134,9 +2134,19 @@ def diff_models(a, b):
         t = re.sub(r"\s*\*\s*$", "", t.strip())
         t = re.sub(r"^(\d+(\.\d+)*|D\d+|F\d+|M\d+)\s*[|:.-]?\s*", "", t, flags=re.I)
         return norm(t)
+    alias = {}
+    for mm_ in (a, b):
+        if "_pairs" in mm_: continue
+        for d in mm_["diagrams"]:
+            for p_, nm_ in d["processes"].items():
+                alias[norm(disp_pid(p_))] = bare(nm_); alias[norm(p_)] = bare(nm_)
+        for sid, nm_ in mm_["stores"].items(): alias[norm(sid)] = bare(nm_)
+    def ref(t):                        # '3.0' or 'D2' alone -> that element's name in the other model
+        k_ = norm(re.sub(r"\s*\*\s*$", "", t.strip()))
+        return alias.get(k_) or bare(t) or k_
     def side(m):
         if "_pairs" in m:              # a plain transcription: from | to | label
-            fl = {(bare(a_), bare(b_), norm(l_)) for a_, b_, l_ in m["_pairs"]}
+            fl = {(ref(a_), ref(b_), norm(l_)) for a_, b_, l_ in m["_pairs"]}
             return {x for f in fl for x in f[:2]}, fl
         procs = {}
         for d in m["diagrams"]:
@@ -2149,7 +2159,14 @@ def diff_models(a, b):
         fl = {(nm(f["from"]), nm(f["to"]), norm(f.get("name", ""))) for d in m["diagrams"] for f in d["flows"]}
         return els, fl
     ea, fa = side(a); eb, fb = side(b)
-    return {"elements_only_in_first": sorted(ea - eb), "elements_only_in_second": sorted(eb - ea),
+    import difflib
+    def sim(u, v): return difflib.SequenceMatcher(None, u, v).ratio()
+    def closest(x, pool):              # same ends and a similar label, or the same label and one end in common
+        ok = [y for y in pool if (x[:2] == y[:2] and sim(x[2], y[2]) > 0.6)
+              or (x[2] == y[2] and (x[0] == y[0] or x[1] == y[1])) or (sim(x[0], y[0]) > 0.8 and sim(x[1], y[1]) > 0.8 and sim(x[2], y[2]) > 0.8)]
+        return max(ok, key=lambda y: sim(" ".join(x), " ".join(y)), default=None)
+    near = {x: closest(x, fb - fa) for x in fa - fb}
+    return {"near_matches": {" -> ".join(k[:2]) + f" '{k[2]}'": " -> ".join(v[:2]) + f" '{v[2]}'" for k, v in near.items() if v},"elements_only_in_first": sorted(ea - eb), "elements_only_in_second": sorted(eb - ea),
             "flows_only_in_first": sorted(fa - fb), "flows_only_in_second": sorted(fb - fa),
             "flow_recall": round(len(fa & fb) / len(fa), 2) if fa else 1.0}
 
@@ -2303,13 +2320,26 @@ def main():
     if a.cmd == "diff":
         def ld(path, di):
             if not path.endswith(".json"):
-                rows = [[c.strip() for c in ln.strip().strip("|").split("|")] for ln in open(path, encoding="utf-8")]
-                return {"_pairs": [r[:3] for r in rows if len(r) >= 3 and r[0] and not set(r[0]) <= set("-: ")]}
+                pairs, skipped = [], []
+                for ln in open(path, encoding="utf-8"):
+                    ln = ln.strip()
+                    if not ln or set(ln) <= set("|-: "): continue
+                    mm_ = re.match(r"^\s*(?:\d+[.)]\s+)?(.+?)\s*(?:->|→)\s*(.+?)\s*:\s*(.+)$", ln)   # A -> B : label
+                    r_ = [c.strip() for c in ln.strip("|").split("|")]
+                    if len(r_) >= 3 and r_[0]: pairs.append(r_[:3])
+                    elif mm_: pairs.append([mm_.group(1), mm_.group(2), mm_.group(3)])
+                    else: skipped.append(ln)
+                for sk in skipped: print(f"note: line not read (use 'from | to | label' or 'from -> to : label'): {sk}")
+                return {"_pairs": pairs}
             m_ = load(path)
             if di is not None: m_["diagrams"] = [m_["diagrams"][di]]
             return m_
         r = diff_models(ld(a.first, a.diagram), ld(a.second, a.diagram))
         for k, v in r.items():
+            if isinstance(v, dict):
+                if v: print(f"{k} (probably the same flow, read or named differently)")
+                for x, y in v.items(): print(f"  {x}  ~  {y}")
+                continue
             if isinstance(v, list):
                 print(f"{k} ({len(v)})")
                 for x in v: print("  " + (" -> ".join(x[:2]) + f"  '{x[2]}'" if isinstance(x, tuple) else x))

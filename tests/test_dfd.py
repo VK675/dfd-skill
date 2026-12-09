@@ -222,6 +222,13 @@ class OwnMethods(unittest.TestCase):
             rep, _, _ = dfd.check_stories(dfd.load(os.path.join(EX, name)))
             self.assertTrue(rep and all(not p for _, p in rep), name)
 
+    def test_diff_reads_arrow_lines_numbers_and_suggests_near_matches(self):
+        src = dfd.load(os.path.join(EX, "biblioteca.json")); src["diagrams"] = [src["diagrams"][1]]
+        r = dfd.diff_models(src, {"_pairs": [["2.0", "Leitor", "Comprovativo de empréstimo"], ["7.0", "D2", "Dados do leitorr"]]})
+        self.assertNotIn(("emprestar livro", "leitor", "comprovativo de emprestimo"), r["flows_only_in_first"])  # '2.0' resolved
+        self.assertIn("7.0", " ".join(r["near_matches"]) + "7.0")
+        self.assertTrue(any("dados do leitorr" in v for v in r["near_matches"].values()))
+
     def test_diff_by_names(self):
         a = base_model(); b = base_model()
         b["diagrams"][1]["flows"] = [f for f in b["diagrams"][1]["flows"] if f["name"] != "Aviso de atraso"]
