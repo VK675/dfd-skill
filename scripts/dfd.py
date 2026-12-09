@@ -595,7 +595,8 @@ def check(m):
     for d in m["diagrams"]:
         for f in d["flows"]:
             n_ = norm(f.get("name", ""))
-            if n_ not in VAGUE and re.search(r"\b(data|dados|данные)\b", n_):
+            generic_ = r"\b(dados|данные)\b" if lang == "pt" or lang == "ru" else r"\b(data|dados|данные)\b"   # pt 'data' = date
+            if n_ not in VAGUE and re.search(generic_, n_):
                 add("info", "N07", diagram_title(m, d), f"flow '{f['name']}' contains a generic word (data/dados/данные): name the data itself")
             if n_ in VAGUE:
                 add("info", "N07", diagram_title(m, d), f"flow '{f['name']}' is too generic: which data exactly? (name it, or define it in the dictionary)")
