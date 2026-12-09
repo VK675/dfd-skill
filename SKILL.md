@@ -17,11 +17,13 @@ Files (read only what the current step needs):
 | `references/intake.md` | Step 0 and checkpoints: questions about the *job* (purpose, help level, conventions, deliverable) |
 | `references/questions.md` | interviewing about the *system* before drawing; validating a draft |
 | `references/visual.md` | readability rules and the layout workflow (`layout`, `metrics`, `dfd-viewer`) |
+| `references/approaches.md` | the skill's own methods: field ledger (G01), `lineage`, `stories`, round-trip `diff`, layout search, help ladder, boundary tests |
 | `references/industry.md` | engineer mode: threat modeling, trust boundaries, compliance, keeping DFDs alive |
 | `references/model-format.md` | writing the JSON model the scripts read |
-| `scripts/dfd.py` | `check`, `layout`, `drawio`, `mermaid`, `metrics`, `import`, `tables` (dictionary, CRUD, event list), `stride` (stdlib Python 3.9+) |
+| `scripts/dfd.py` | `check`, `layout`, `drawio`, `mermaid`, `metrics`, `import`, `tables` (dictionary, CRUD, event list), `stride`, `lineage`, `stories`, `diff` (stdlib Python 3.9+) |
 | `scripts/preview.py` | render a .drawio to PNG so you can look at your own output |
-| `agents/dfd-critic.md`, `agents/dfd-stakeholder.md` | fresh-eyes review; role-played interviewee |
+| `agents/dfd-critic.md`, `agents/dfd-stakeholder.md`, `agents/dfd-viewer.md` | fresh-eyes review; role-played interviewee; fresh reader of a rendered PNG |
+| `agents/dfd-skill-critic.md` | independent critic of this skill itself (black-box, adversarial, competitors); for maintainers |
 | `examples/biblioteca.*` | student example: 3 levels, Portuguese, Yourdon, with tables |
 | `examples/webshop.*` | engineer example: Gane–Sarson, trust boundaries, flow annotations, STRIDE sheet |
 | `tests/` | `python3 -m unittest discover -s tests` after changing the scripts |
@@ -59,6 +61,8 @@ Use `references/questions.md`. Order: boundary → entities → events (includin
 - Ask about **data**, not screens and not step order.
 - After each block, restate the model so far in a short table and ask "did I get this right?".
 - When the user does not know (fictional company), offer 2–3 realistic options labelled as examples, record the choice in an **Assumptions** list.
+- Ask for real artefacts first (receipt, form, message, spreadsheet, report): each is an output or a store with its fields (`approaches.md` §9).
+- Collect 3–6 **stories** in the user's words: one per main event, at least one exception and one time-triggered case. They become `"stories"` in the model and are replayed against every draft (`dfd.py stories`).
 - Build the **event list** (event | type external/temporal | trigger data | response = process | outputs | stores). Each event response becomes a level-1 process; group if more than ~9.
 - **Time-triggered events** (daily list, reminder 2 days before, monthly report): no "Clock" entity in Yourdon/Gane–Sarson. The process reads the stores it needs; the trigger is written in the event list (`dfd.py check` notes such processes as T01 so you remember to).
 - **Business rules** (max 20 per class, cancel up to 2 h before, 3 no-shows → block) are not flows. They go into the minispec of the process that applies them; the DFD only shows the data the rule needs (bookings, class capacity) and the outcome (refusal notice).
@@ -68,6 +72,7 @@ Use `references/questions.md`. Order: boundary → entities → events (includin
 ### Build - produce the diagrams
 1. Write the model JSON (`references/model-format.md`): entities, stores, data dictionary, one diagram per level with explicit flows.
 2. `python3 scripts/dfd.py check model.json` → fix every error; consider each warning and note.
+   Then `python3 scripts/dfd.py stories model.json` (every story walks through; processes no story touches are questioned) and, for key outputs, `python3 scripts/dfd.py lineage model.json "Output flow"` (each field traced to where it enters, is calculated, or a grey hole).
 3. Read the result as a human too: the checker cannot see grey holes, physical details, vague names, missing events or wrong boundaries (`references/rules.md`, section H).
 4. Output:
    - draw.io: `python3 scripts/dfd.py drawio model.json -o name.drawio` (one page per level; busy entities are duplicated and marked `*`).
@@ -82,7 +87,8 @@ Use `references/questions.md`. Order: boundary → entities → events (includin
 - **.drawio file:** `python3 scripts/dfd.py import file.drawio [level1.drawio ...] --check -o model.json`. The import notes catch drawing problems the rules cannot: arrows not attached to shapes, labels that are loose text boxes instead of arrow labels, two-headed arrows, flowchart diamonds, unnumbered processes. Shapes are classified by style (ellipse/rounded = process, partialRectangle/cylinder = store, other boxes = entity): confirm the classification with the user if the notation is unusual.
 - **Image or PDF:** read it, transcribe into the model JSON yourself (say what you read), then run `check`.
 - **Text/table description:** same, transcribe then check.
-- Then the human pass (`references/rules.md` H-checks) and the walkthrough questions (`references/questions.md` §Validation).
+- Then the human pass (`references/rules.md` H-checks) and the walkthrough questions (`references/questions.md` §Validation). If the brief or interviews give cases, write them as `"stories"` and run `dfd.py stories`; for an output whose content looks wrong, `dfd.py lineage` shows where each field would have to come from.
+- Comparing versions, or a student's model with a reference answer: `dfd.py diff old.json new.json` (matches by names, so ids may differ).
 - **Brief coverage:** list the events, outputs and nouns the brief / interviews mention and tick each against the diagram; then the reverse: every flow and process should trace back to a source line. Missing items are gaps; untraceable ones are scope creep (ask, do not delete).
 - A .drawio written by `dfd.py` itself has no drawing notes by construction: judge only content.
 - Report: most serious first; for each problem say *where*, *why it is wrong* (the reason, not just the rule) and *one way to fix it*. Point to the user's own sources (interview answers, brief) when a flow or entity contradicts them; quote them in their original language. In coach mode use the coach reply format below instead.
@@ -132,11 +138,12 @@ Naming the arrow that is wrong is fine; naming what it should be is not.
 
 - [ ] Level naming, notation and language match the course or team convention; every page is titled.
 - [ ] Context diagram: one process, every entity, every boundary flow, no stores.
-- [ ] `dfd.py check` shows no errors; each warning is fixed or explained.
+- [ ] `dfd.py check` shows no errors; each warning is fixed or explained; G01 notes answered (input added or field marked calculated).
+- [ ] `dfd.py stories` passes, and every process is touched by some story (or its event is explained).
 - [ ] H-checks done (`references/rules.md`): no grey holes, events complete incl. time-triggered, exceptions covered, logical names.
 - [ ] The data dictionary defines every flow and store; it matches the ER model if there is one.
 - [ ] Event list and assumptions written down.
-- [ ] Looked at the rendered picture: no dangling arrows, labels on their arrows, readable at print size.
+- [ ] `layout` + `metrics`: 0 crossings, 0 lines through shapes, 0 labels on shapes, 0 zone intruders (or explained). Looked at the rendered picture: no dangling arrows, labels on their arrows, readable at print size.
 - [ ] Engineer mode: trust boundaries, classification, threats → work items, owner + date.
 
 ## Honesty
