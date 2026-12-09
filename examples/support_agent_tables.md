@@ -21,10 +21,10 @@ C = create, R = read, U = update, D = delete/archive, W = write (C or U: confirm
 
 | Process | KB Help articles | BILL Billing accounts | LOG Audit log |
 |---|---|---|---|
-| Review audit trail |  |  | R |
 | Search help articles | R |  |  |
-| Change billing plan |  | RU | C |
 | Publish help article | C |  |  |
+| Change billing plan |  | RU | C |
+| Review audit trail |  |  | R |
 
 No process deletes or archives KB Help articles: how long is the data kept?
 
@@ -36,9 +36,9 @@ No process deletes or archives LOG Audit log: how long is the data kept?
 
 | Event / trigger | Type | Response (process) | Outputs |
 |---|---|---|---|
-| Customer: Chat message | reply? (to this process's own request: not an event) | agent Answer customer | Answer → Customer; Prompt → LLM provider |
-| LLM provider: Completion | reply? (to this process's own request: not an event) | agent Answer customer | Answer → Customer; Prompt → LLM provider |
-| ? | temporal? | search Search help articles | — |
-| ? | temporal? | billing Change billing plan | — |
-| Support staff: Article | external | publish Publish help article | — |
-| ? | temporal? | review Review audit trail | Audit trail → Support staff |
+| Customer: Chat message | external | Answer customer | Answer → Customer; Prompt → LLM provider |
+| LLM provider: Completion | reply? (to this process's own request: not an event) | Answer customer | Answer → Customer; Prompt → LLM provider |
+| ? | temporal? | Search help articles | — |
+| ? | temporal? | Change billing plan | — |
+| Support staff: Article | external | Publish help article | — |
+| ? | temporal? | Review audit trail | Audit trail → Support staff |

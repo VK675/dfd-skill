@@ -1207,6 +1207,8 @@ TABLE_T = {
            "Ни один процесс не удаляет и не архивирует {s}: сколько хранятся данные?", "Не используется процессами",
            "ответ? (на запрос этого процесса: не событие)"),
 }
+REQUEST = re.compile(r" (request|query|prompt|pedido|consulta|solicita\w*|requisi\w*|запрос|заявка на|inquiry|enquiry|lookup) ")
+
 OP_HINT = [("C", r"\b(new|novo|nova|novos|novas|nov[ыо]|создан|registo novo|inscri)"),
            ("D", r"\b(cancel|delete|remov|apag|elimin|arquiv|archiv|purge|удал|архив|отмен)"),
            ("U", r"\b(updat|atualiz|alter|status|estado|changed|измен|обновл)")]
@@ -1262,12 +1264,12 @@ def to_tables(m):
             outs = "; ".join(f"{f['name']} → {m['entities'][f['to']]}" for f in d0["flows"] if f["from"] == p and f["to"] in m["entities"]) or "—"
             trig = [f for f in d0["flows"] if f["to"] == p and f["from"] in m["entities"]]
             for f in trig:
-                asked = any(g["from"] == p and g["to"] == f["from"] for g in d0["flows"])
-                others = {g["from"] for g in trig if g["from"] != f["from"]}
-                typ = t[18] if asked and others else t[13]           # an answer to this process's own request is no event
-                out.append(f"| {m['entities'][f['from']]}: {f['name']} | {typ} | {disp_pid(p)} {nm} | {outs} |")
+                asked = any(g["from"] == p and g["to"] == f["from"] and REQUEST.search(" " + norm(g.get("name", "")) + " ")
+                            for g in d0["flows"])
+                typ = t[18] if asked else t[13]                      # an answer to this process's own request is no event
+                out.append(f"| {m['entities'][f['from']]}: {f['name']} | {typ} | {label(m, p)} | {outs} |")
             if not trig:
-                out.append(f"| ? | {t[14]} | {disp_pid(p)} {nm} | {outs} |")
+                out.append(f"| ? | {t[14]} | {label(m, p)} | {outs} |")
     return "\n".join(out) + "\n"
 
 STRIDE = {"entity": "S R", "process": "S T R I D E", "store": "T R I D", "flow": "T I D"}

@@ -45,5 +45,5 @@ No process deletes or archives D3 Customers: how long is the data kept?
 | Customer: Registration | external | 1.0 Authenticate customer | — |
 | Customer: Login | external | 1.0 Authenticate customer | — |
 | Customer: Order | external | 2.0 Take order | — |
-| Payment provider: Payment result | external | 3.0 Take payment | Payment request → Payment provider; Order confirmation → Customer |
+| Payment provider: Payment result | reply? (to this process's own request: not an event) | 3.0 Take payment | Payment request → Payment provider; Order confirmation → Customer |
 | Warehouse staff: Shipping notice | external | 4.0 Fulfil order | Pick list → Warehouse staff |
