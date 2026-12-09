@@ -282,6 +282,25 @@ class RoundTrip(unittest.TestCase):
             self.assertEqual(m["lang"], "ru")
             self.assertNotIn(("info", "N01"), codes(m))
 
+class Engineer(unittest.TestCase):
+    def test_flat_threat_model_has_no_levelling_errors(self):
+        m = dfd.load(os.path.join(FIX, "eng_flat.json"))
+        got = {c for s_, c in codes(m) if s_ in ("error", "warn")}
+        self.assertEqual(got, {"E01"})
+        self.assertEqual(dfd.disp_pid("api"), "api")
+
+    def test_plaintext_pii_across_boundary_is_an_error_unless_accepted(self):
+        m = dfd.load(os.path.join(EX, "webshop.json"))
+        f = next(f for f in m["diagrams"][1]["flows"] if f["name"] == "Order confirmation")
+        f.pop("accepted_risk")
+        self.assertIn(("error", "E02"), codes(m))
+
+    def test_stride_uses_inherited_zone_and_gives_candidates(self):
+        txt = dfd.to_stride(dfd.load(os.path.join(EX, "webshop.json")))
+        self.assertIn("| 2.0 Take order | process | Shop backend |", txt)
+        self.assertIn("I: readable in transit (plaintext)", txt)
+        self.assertEqual(txt.count("Registration [PII"), 1)          # parent and child flow not both listed
+
 class Outputs(unittest.TestCase):
     def test_cli_outputs(self):
         with tempfile.TemporaryDirectory() as t:

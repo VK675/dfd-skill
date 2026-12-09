@@ -82,3 +82,5 @@ flowchart LR
     P2_3 -->|"Estado do exemplar"| D1
     P2_3 -->|"Comprovativo de empréstimo"| LEI
 ```
+
+_Mermaid has no DFD shapes: processes, stores and entities are approximated; the .drawio is the exact drawing._

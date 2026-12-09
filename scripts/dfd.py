@@ -53,8 +53,13 @@ TITLES = {
 def depth(pid):
     return 0 if pid in (None, "0") else pid.count(".") + 1
 
+def flat(m):
+    """Threat-model profile: one or more free-form diagrams with component ids (api, worker), no levelling rules."""
+    return m.get("profile") == "threat-model"
+
 def diagram_title(model, d):
     if d.get("title"): return d["title"]
+    if flat(model): return model.get("system") or "Data flow diagram"
     t = TITLES.get(model.get("lang", "pt"), TITLES["pt"])
     ctx0 = model.get("levels", "context-is-0") == "context-is-0"
     if d.get("expands") is None:
@@ -66,7 +71,7 @@ def diagram_title(model, d):
     return title
 
 def disp_pid(pid):
-    return pid + ".0" if pid and "." not in pid and pid != "0" else pid
+    return pid + ".0" if pid and pid.isdigit() and pid != "0" else pid
 
 # ----------------------------------------------------------------- model
 
@@ -244,10 +249,12 @@ def check(m):
     for d in m["diagrams"]:
         W = diagram_title(m, d)
         procs = d["processes"]
-        if d["expands"] is None:
+        if d["expands"] is None and flat(m):
+            pass
+        elif d["expands"] is None:
             if len(procs) != 1:
                 add("error", "R09", W, f"context diagram must have exactly one process (the whole system), found {len(procs)}")
-        else:
+        elif not flat(m):
             if d["expands"] not in all_proc or d["expands"] in procs:
                 add("error", "S03", W, f"expands process '{d['expands']}' that no other diagram shows")
             n = len(procs)
@@ -263,14 +270,14 @@ def check(m):
         for p, nm in procs.items():
             if not nm.strip():
                 add("error", "N06", W, f"process {disp_pid(p)} has no name"); continue
-            if PHYSICAL.search(" " + norm(nm) + " ") and m.get("physical") is not True:
+            if PHYSICAL.search(" " + norm(nm) + " ") and not (m.get("physical") or flat(m)):
                 add("info", "N09", W, f"process {disp_pid(p)} '{nm}' names a tool or medium: name what is done to the data")
             if len(nm.strip()) <= 4 or norm(nm) in ("sistema", "system", "sistema de informacao", "sistema de informação", "система"):
                 add("info", "N06", W, f"process name '{nm}' says nothing: name what it does with the data "
                     + {"pt": "(ex.: 'Registar encomenda', 'Sistema de Gestão de Encomendas')", "ru": "(например: 'Оформить заказ')"}.get(lang, "(e.g. 'Register order', 'Order Handling System')"))
             if norm(nm) in names: add("warn", "N03", W, f"two processes share the name '{nm}'")
             names[norm(nm)] = p
-            if d["expands"] is not None and not looks_like_verb(nm, lang):
+            if d["expands"] is not None and not flat(m) and not looks_like_verb(nm, lang):
                 add("info", "N01", W, f"process {disp_pid(p)} '{nm}': name should start with a verb (Registar, Emitir... / Register, Issue...)")
         ins = {p: 0 for p in procs}; outs = {p: 0 for p in procs}
         seen_pairs = set()
@@ -290,13 +297,13 @@ def check(m):
                 if k_ == "offpage" and d["expands"] not in (None, x_) and depth(x_) > depth(d["expands"]):
                     add("error", "R15", W, f"flow '{nm}' connects to {disp_pid(x_)}, a sub-process of another process: this page "
                         f"may only reference processes at its parent's level (e.g. {disp_pid(x_.split('.')[0])}); the detail belongs on that process's own child diagram")
-            if nm and m.get("physical") is not True and PHYSICAL.search(" " + norm(nm) + " "):
+            if nm and not (m.get("physical") or flat(m)) and PHYSICAL.search(" " + norm(nm) + " "):
                 add("info", "N09", W, f"flow '{nm}' names a medium or tool, not data: in a logical DFD name the data "
                     "(the content of the e-mail, sheet or message); keep tools for a physical DFD")
             if nm and CONTROL.search(" " + norm(nm) + " "):
                 add("warn", "N10", W, f"flow '{nm}' looks like control flow (retry, if, loop, next step): a DFD has no order or decisions; "
                     "show the data, put the rule in the process's minispec")
-            if "store" in (ka, kb) and d["expands"] is None:
+            if "store" in (ka, kb) and d["expands"] is None and not flat(m):
                 add("error", "R10", W, f"data store '{label(m, a if ka == 'store' else b)}' on the context diagram: stores appear from the first decomposition down")
             pair = {ka, kb}
             if pair == {"entity"}:
@@ -327,6 +334,36 @@ def check(m):
             if ins[p] == 0: add("error", "R05", W, f"process {label(m,p)} has outputs but no input (a 'miracle'): where does its data come from?")
             if outs[p] == 0: add("error", "R06", W, f"process {label(m,p)} has inputs but no output (a 'black hole'): what does it produce?")
 
+    # ---- engineer annotations (only when the model uses boundaries or flow annotations)
+    annotated = bool(m.get("boundaries")) or any(any(k in f for k in ("data", "protocol", "auth", "encrypted"))
+                                                  for d in m["diagrams"] for f in d["flows"])
+    if annotated:
+        seen_e = set()
+        for f in flatten(m):
+            key = (f["from"], f["to"], norm(f.get("name", "")))
+            if key in seen_e: continue
+            seen_e.add(key)
+            W = diagram_title(m, f["_d"]); nm = f.get("name") or "(record)"
+            if crosses(m, f):
+                if f.get("encrypted") is False and f.get("data"):
+                    add("info" if f.get("accepted_risk") else "error", "E02", W, f"'{nm}' carries {f['data']} across a trust boundary in plaintext: encrypt it in transit, "
+                        "or record the accepted risk with an owner (\"accepted_risk\" on the flow)" + (f"; accepted: {f['accepted_risk']}" if f.get("accepted_risk") else ""))
+                if not f.get("protocol") and not f.get("auth"):
+                    add("warn", "E01", W, f"'{nm}' ({label(m, f['from'])} -> {label(m, f['to'])}) crosses a trust boundary with no "
+                        "protocol or authentication noted: how is it carried and who proves who they are?")
+        for d in m["diagrams"]:
+            P = d["expands"]
+            if P is None or P not in {x for d2 in m["diagrams"] for x in d2["processes"]}: continue
+            parent = next(d2 for d2 in m["diagrams"] if P in d2["processes"])
+            for pf in parent["flows"]:
+                if P not in (pf["from"], pf["to"]) or not pf.get("data"): continue
+                other = pf["to"] if pf["from"] == P else pf["from"]
+                for cf in d["flows"]:
+                    if other in (cf["from"], cf["to"]) and norm(cf.get("name", "")) in components(m, pf.get("name", "")) \
+                            and cf.get("data") != pf.get("data"):
+                        add("warn", "E03", diagram_title(m, d), f"'{cf.get('name')}' refines '{pf.get('name')}' ({pf['data']}) but is "
+                            f"classified {cf.get('data') or 'not at all'}: a child flow keeps its parent's data class")
+
     # ---- ids and structure across the model
     owners = {}
     for x in m["entities"]: owners.setdefault(x, []).append("an entity")
@@ -355,7 +392,7 @@ def check(m):
         elif s not in store_out:
             add("warn", "R08", "model", f"store '{nm}' is only written, never read: who uses this data? (reports, other processes)")
 
-    if not m["dictionary"] and any(d["expands"] is not None for d in m["diagrams"]):
+    if not m["dictionary"] and not flat(m) and any(d["expands"] is not None for d in m["diagrams"]):
         add("warn", "D00", "dictionary", "no data dictionary: balancing of split flows cannot be checked and the dictionary is usually a required deliverable")
     for d in m["diagrams"]:
         if d["expands"] is None: continue
@@ -695,7 +732,7 @@ def flow_tags(f):
     if f.get("encrypted") is False: tags.append("plaintext")
     return tags
 
-FLOW_ATTRS = (("data", "dfdData"), ("protocol", "dfdProtocol"), ("auth", "dfdAuth"))
+FLOW_ATTRS = (("data", "dfdData"), ("protocol", "dfdProtocol"), ("auth", "dfdAuth"), ("accepted_risk", "dfdRisk"))
 
 def flow_attr_style(f):
     out = "".join(f"{k}={urllib.parse.quote(str(f[a]), safe='')};" for a, k in FLOW_ATTRS if f.get(a))
@@ -1072,30 +1109,60 @@ def to_tables(m):
 
 STRIDE = {"entity": "S R", "process": "S T R I D E", "store": "T R I D", "flow": "T I D"}
 
-def to_stride(m):
-    """Threat-model worksheet: every element + flows crossing trust boundaries (engineer mode)."""
-    out = ["| # | Element | Kind | Zone | STRIDE to consider | Threat | Mitigation | Owner / work item |", "|---|---|---|---|---|---|---|---|"]
+LINDDUN = {"entity": "L I U", "process": "L I N D Di C", "store": "L I N D Di C", "flow": "L I N D Di C"}
+
+def data_classes(m):
+    """Data classes resting in each store: the classes of every flow that writes it (engineer mode)."""
+    out = {}
+    for f in flatten(m):
+        if f["to"] in m["stores"] and f.get("data"): out.setdefault(f["to"], set()).add(str(f["data"]))
+    return out
+
+def threat_candidates(m, f):
+    """Concrete starting points from the flow's annotations; the analyst confirms or drops each one."""
+    t = []
+    if f.get("encrypted") is False: t.append("I: readable in transit (plaintext)" + (f" - carries {f['data']}" if f.get("data") else ""))
+    if not f.get("auth") and kind_any(m, f["from"]) == "entity": t.append(f"S: anyone can pretend to be {label(m, f['from'])} (no auth noted)")
+    if kind_any(m, f["from"]) == "entity" and kind_any(m, f["to"]) == "process":
+        t.append(f"T: untrusted input - validated where it enters {label(m, f['to'])}?")
+    if kind_any(m, f["to"]) == "entity" and f.get("data"): t.append(f"I: {f['data']} leaves to {label(m, f['to'])} - needed? minimised?")
+    t.append("D: what if it stops or floods?")
+    return "; ".join(t)
+
+def to_stride(m, privacy=False):
+    """Threat-model worksheet: every leaf element + every leaf flow crossing a trust boundary, with candidate threats."""
+    cats = LINDDUN if privacy else STRIDE
+    head = "LINDDUN to consider" if privacy else "STRIDE to consider"
+    out = [f"| # | Element | Kind | Zone | Data | {head} | Threat (candidates: confirm or drop) | Mitigation | Owner / work item |",
+           "|---|---|---|---|---|---|---|---|---|"]
     i = 0
+    cls = data_classes(m)
+    has_log = any(re.search(r"(log|audit|registo de acessos|журнал)", norm(n)) for n in m["stores"].values())
     for e, n in m["entities"].items():
-        i += 1; out.append(f"| {i} | {n} | entity | {zone(m, e) or '-'} | {STRIDE['entity']} | | | |")
-    leaf = {}
+        i += 1
+        thr = "" if has_log or privacy else "R: no audit-log store - can their actions be proven later?"
+        out.append(f"| {i} | {n} | entity | {zone_of(m, e) or '-'} | | {cats['entity']} | {thr} | | |")
+    expanded = {d["expands"] for d in m["diagrams"] if d["expands"] is not None}
     for d in m["diagrams"]:
         for p, n in d["processes"].items():
-            if not any(o["expands"] == p for o in m["diagrams"]): leaf[p] = n
-    for p, n in leaf.items():
-        i += 1; out.append(f"| {i} | {disp_pid(p)} {n} | process | {zone(m, p) or '-'} | {STRIDE['process']} | | | |")
+            if p in expanded: continue
+            i += 1; out.append(f"| {i} | {disp_pid(p)} {n} | process | {zone_of(m, p) or '-'} | | {cats['process']} | | | |")
     for s_, n in m["stores"].items():
-        i += 1; out.append(f"| {i} | {s_} {n} | store | {zone(m, s_) or '-'} | {STRIDE['store']} | | | |")
-    seen = set()
-    for d in m["diagrams"]:
-        for f in d["flows"]:
-            key = (f["from"], f["to"], f.get("name"))
-            if key in seen or not crosses(m, f): continue
-            seen.add(key); i += 1
-            out.append(f"| {i} | {label(m, f['from'])} → {label(m, f['to'])}: {flow_text(f, ' ')} | flow (crosses boundary) | "
-                       f"| {STRIDE['flow']} | | | |")
+        i += 1
+        c_ = ", ".join(sorted(cls.get(s_, ())))
+        thr = f"I/T: {c_} at rest - encrypted? who can read it? backups?" if c_ else ""
+        out.append(f"| {i} | {s_} {n} | store | {zone_of(m, s_) or '-'} | {c_} | {cats['store']} | {thr} | | |")
+    for f in flatten(m):
+        if not crosses(m, f): continue
+        i += 1
+        out.append(f"| {i} | {label(m, f['from'])} → {label(m, f['to'])}: {flow_text(f, ' ')} | flow (crosses boundary) | "
+                   f"{zone_of(m, f['from']) or '-'} → {zone_of(m, f['to']) or '-'} | {f.get('data', '')} | {cats['flow']} | "
+                   f"{threat_candidates(m, f) if not privacy else ''} | | |")
     if not m.get("boundaries"):
         out.append("\nNo trust boundaries declared: add \"boundaries\" to the model to list the flows that cross them.")
+    if privacy:
+        out.append("\nLINDDUN: Linking, Identifying, Non-repudiation, Detecting, Data disclosure, Unawareness, Non-compliance "
+                   "(element mapping of the classic LINDDUN table; check linddun.org for the current version).")
     return "\n".join(out) + "\n"
 
 # ----------------------------------------------------------------- mermaid output
@@ -1122,15 +1189,19 @@ def to_mermaid(m):
             k = kind(m, d, x)
             if k == "process":
                 txt = d["processes"][x] if d["expands"] is None else f"{disp_pid(x)} {d['processes'][x]}"
-                lines.append(f'    {mid(x)}(("{q(txt)}"))')
+                gs = m.get("notation") == "gane-sarson"
+                lines.append(f'    {mid(x)}("{q(txt)}")' if gs else f'    {mid(x)}(("{q(txt)}"))')
             elif k == "entity": lines.append(f'    {mid(x)}["{q(m["entities"][x])}"]')
-            elif k == "store": lines.append(f'    {mid(x)}[("{q(x + " " + m["stores"][x])}")]')
+            elif k == "store":
+                lines.append(f'    {mid(x)}[/"{q(x + " | " + m["stores"][x])}"/]' if m.get("notation") == "gane-sarson"
+                             else f'    {mid(x)}[("{q(x + " " + m["stores"][x])}")]')
             elif k == "offpage": lines.append(f'    {mid(x)}{{{{"{q(label(m, x))}"}}}}')
         for f in d["flows"]:
             nm = flow_text(f, " ")
             lines.append(f'    {mid(f["from"])} -->|"{q(nm)}"| {mid(f["to"])}' if nm else f'    {mid(f["from"])} --> {mid(f["to"])}')
         lines += ["```", ""]
         parts.append("\n".join(lines))
+    parts.append("_Mermaid has no DFD shapes: processes, stores and entities are approximated; the .drawio is the exact drawing._\n")
     return "\n".join(parts)
 
 # ----------------------------------------------------------------- draw.io import
@@ -1764,6 +1835,7 @@ def main():
     mm = sub.add_parser("mermaid"); mm.add_argument("model"); mm.add_argument("-o", "--out")
     tb = sub.add_parser("tables"); tb.add_argument("model"); tb.add_argument("-o", "--out")
     sr = sub.add_parser("stride"); sr.add_argument("model"); sr.add_argument("-o", "--out")
+    sr.add_argument("--privacy", action="store_true", help="LINDDUN privacy categories instead of STRIDE")
     mt = sub.add_parser("metrics"); mt.add_argument("model")
     orp = sub.add_parser("orient"); orp.add_argument("model"); orp.add_argument("--diagram", type=int, required=True)
     ar = sub.add_parser("arrange"); ar.add_argument("model"); ar.add_argument("--diagram", type=int, required=True)
@@ -1907,7 +1979,7 @@ def main():
             print(f"positions written into {a.model}")
         return
     if a.cmd in ("tables", "stride"):
-        txt = to_tables(m) if a.cmd == "tables" else to_stride(m)
+        txt = to_tables(m) if a.cmd == "tables" else to_stride(m, privacy=a.privacy)
         if a.out:
             with open(a.out, "w", encoding="utf-8") as f: f.write(txt)
             print(f"wrote {a.out}")

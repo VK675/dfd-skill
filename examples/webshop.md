@@ -14,7 +14,7 @@ flowchart LR
         PSP
     end
     style TB2 fill:none,stroke:#b85450,stroke-dasharray:6 4
-    P0(("Web shop"))
+    P0("Web shop")
     CUS["Customer"]
     PSP["Payment provider"]
     WH["Warehouse staff"]
@@ -24,8 +24,8 @@ flowchart LR
     P0 -->|"Order confirmation [PII · e-mail · plaintext]"| CUS
     P0 -->|"Payment request [HTTPS · API key]"| PSP
     PSP -->|"Payment result [webhook · signature]"| P0
-    P0 -->|"Pick list"| WH
-    WH -->|"Shipping notice"| P0
+    P0 -->|"Pick list [HTTPS · staff login]"| WH
+    WH -->|"Shipping notice [HTTPS · staff login]"| P0
 ```
 
 ### DFD Level 0
@@ -46,14 +46,14 @@ flowchart LR
         PSP
     end
     style TB2 fill:none,stroke:#b85450,stroke-dasharray:6 4
-    P1(("1.0 Authenticate customer"))
-    P2(("2.0 Take order"))
-    P3(("3.0 Take payment"))
-    P4(("4.0 Fulfil order"))
+    P1("1.0 Authenticate customer")
+    P2("2.0 Take order")
+    P3("3.0 Take payment")
+    P4("4.0 Fulfil order")
     CUS["Customer"]
-    D3[("D3 Customers")]
-    D1[("D1 Products")]
-    D2[("D2 Orders")]
+    D3[/"D3 | Customers"/]
+    D1[/"D1 | Products"/]
+    D2[/"D2 | Orders"/]
     PSP["Payment provider"]
     WH["Warehouse staff"]
     CUS -->|"Registration [PII · HTTPS]"| P1
@@ -70,8 +70,10 @@ flowchart LR
     P3 -->|"Payment status"| D2
     P3 -->|"Order confirmation [PII · e-mail · plaintext]"| CUS
     D2 -->|"Paid orders"| P4
-    P4 -->|"Pick list"| WH
-    WH -->|"Shipping notice"| P4
+    P4 -->|"Pick list [HTTPS · staff login]"| WH
+    WH -->|"Shipping notice [HTTPS · staff login]"| P4
     P4 -->|"Order status"| D2
     P4 -->|"Stock level"| D1
 ```
+
+_Mermaid has no DFD shapes: processes, stores and entities are approximated; the .drawio is the exact drawing._

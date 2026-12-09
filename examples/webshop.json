@@ -91,7 +91,8 @@
           "name": "Order confirmation",
           "data": "PII",
           "protocol": "e-mail",
-          "encrypted": false
+          "encrypted": false,
+          "accepted_risk": "order summary only, no card data; owner: shop owner, review 2027-06"
         },
         {
           "from": "0",
@@ -110,12 +111,16 @@
         {
           "from": "0",
           "to": "WH",
-          "name": "Pick list"
+          "name": "Pick list",
+          "protocol": "HTTPS",
+          "auth": "staff login"
         },
         {
           "from": "WH",
           "to": "0",
-          "name": "Shipping notice"
+          "name": "Shipping notice",
+          "protocol": "HTTPS",
+          "auth": "staff login"
         }
       ]
     },
@@ -205,7 +210,8 @@
           "name": "Order confirmation",
           "data": "PII",
           "protocol": "e-mail",
-          "encrypted": false
+          "encrypted": false,
+          "accepted_risk": "order summary only, no card data; owner: shop owner, review 2027-06"
         },
         {
           "from": "D2",
@@ -215,12 +221,16 @@
         {
           "from": "4",
           "to": "WH",
-          "name": "Pick list"
+          "name": "Pick list",
+          "protocol": "HTTPS",
+          "auth": "staff login"
         },
         {
           "from": "WH",
           "to": "4",
-          "name": "Shipping notice"
+          "name": "Shipping notice",
+          "protocol": "HTTPS",
+          "auth": "staff login"
         },
         {
           "from": "4",

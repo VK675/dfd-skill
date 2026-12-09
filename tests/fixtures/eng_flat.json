@@ -1,0 +1,91 @@
+{
+ "system": "Checkout",
+ "lang": "en",
+ "notation": "gane-sarson",
+ "entities": {
+  "BR": "Browser",
+  "PSP": "Payment provider"
+ },
+ "stores": {
+  "DB": "Orders DB"
+ },
+ "boundaries": [
+  {
+   "name": "Internet",
+   "members": [
+    "BR"
+   ]
+  },
+  {
+   "name": "VPC",
+   "members": [
+    "api",
+    "worker",
+    "DB"
+   ]
+  },
+  {
+   "name": "3rd party",
+   "members": [
+    "PSP"
+   ]
+  }
+ ],
+ "diagrams": [
+  {
+   "expands": "0",
+   "processes": {
+    "api": "API gateway",
+    "worker": "Payment worker"
+   },
+   "flows": [
+    {
+     "from": "BR",
+     "to": "api",
+     "name": "Checkout request",
+     "protocol": "HTTPS"
+    },
+    {
+     "from": "api",
+     "to": "DB",
+     "name": "Order"
+    },
+    {
+     "from": "api",
+     "to": "worker",
+     "name": "Payment job",
+     "protocol": "AMQP"
+    },
+    {
+     "from": "worker",
+     "to": "PSP",
+     "name": "Charge",
+     "protocol": "HTTPS",
+     "auth": "API key",
+     "data": "card data"
+    },
+    {
+     "from": "PSP",
+     "to": "worker",
+     "name": "Charge result"
+    },
+    {
+     "from": "worker",
+     "to": "DB",
+     "name": "Payment status"
+    },
+    {
+     "from": "DB",
+     "to": "api",
+     "name": "Order status"
+    },
+    {
+     "from": "api",
+     "to": "BR",
+     "name": "Receipt"
+    }
+   ]
+  }
+ ],
+ "profile": "threat-model"
+}
