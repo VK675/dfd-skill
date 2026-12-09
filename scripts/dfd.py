@@ -1571,6 +1571,7 @@ def classify(style, value):
     if "ellipse" in s or "shape=process" in s or "doubleEllipse" in s: return "process"
     if "swimlane" in s or "shape=umlLifeline" in s: return "process"
     if "rounded=1" in s and re.match(r"^\s*(P?\d+(\.\d+)*)", value or ""): return "process"
+    if re.match(r"^\s*(D|DS|M|F|T)\d+\s*([|:\-–]|\s)", value or ""): return "store_label"   # 'D1 | Pedidos' as a plain box
     return "entity"
 
 PID = re.compile(r"^\s*P?(\d+(?:\.\d+)*)\.?\s*[-:–]?\s*(.*)$", re.S)
@@ -1642,6 +1643,11 @@ def import_drawio(paths):
                     if val: texts[cid] = val
                 elif k == "group":
                     continue
+                elif k == "store_label":
+                    verts[cid] = ("store", val)
+                    if not style_val(c.get("style"), "dfdKind"):
+                        notes.append(f"{pname}: box '{re.sub(chr(10), ' ', val)}' is labelled like a data store (D1...), so it was read as one;"
+                                     " draw.io has no Gane–Sarson store shape: an open rectangle (Data Store) or partialRectangle keeps it unambiguous")
                 else:
                     verts[cid] = (k, val)
         # dashed, unfilled boxes that contain other shapes are trust zones (drawn by hand or by this script)

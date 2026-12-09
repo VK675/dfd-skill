@@ -476,6 +476,21 @@ class Robustness(unittest.TestCase):
         self.assertIn("N01", per["aluno"])
         self.assertGreaterEqual(dfd.diff_models(dfd.load(ref), m)["flow_recall"], 0.9)
 
+    def test_hand_drawn_gane_sarson_store_box(self):
+        xml = ('<mxfile><diagram name="p"><mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>'
+               '<mxCell id="a" value="Cliente" style="rounded=0;" vertex="1" parent="1"><mxGeometry x="0" y="0" width="100" height="50" as="geometry"/></mxCell>'
+               '<mxCell id="b" value="1.0 Registar pedido" style="rounded=1;" vertex="1" parent="1"><mxGeometry x="200" y="0" width="100" height="80" as="geometry"/></mxCell>'
+               '<mxCell id="c" value="D1 | Pedidos" style="rounded=0;" vertex="1" parent="1"><mxGeometry x="400" y="0" width="160" height="40" as="geometry"/></mxCell>'
+               '<mxCell id="e1" value="Pedido" edge="1" parent="1" source="a" target="b"><mxGeometry relative="1" as="geometry"/></mxCell>'
+               '<mxCell id="e2" value="Pedido" edge="1" parent="1" source="b" target="c"><mxGeometry relative="1" as="geometry"/></mxCell>'
+               '</root></mxGraphModel></diagram></mxfile>')
+        with tempfile.TemporaryDirectory() as t:
+            p = os.path.join(t, "gs.drawio")
+            with open(p, "w", encoding="utf-8") as f: f.write(xml)
+            m, notes = dfd.import_drawio([p])
+        self.assertEqual(m["stores"], {"D1": "Pedidos"})
+        self.assertTrue(any("labelled like a data store" in n for n in notes))
+
     def test_grade_survives_unreadable_files(self):
         with tempfile.TemporaryDirectory() as t:
             bad = os.path.join(t, "bad.drawio")
