@@ -344,6 +344,12 @@ class Engineer(unittest.TestCase):
             if f["name"] == "Plan change request": f["human_approval"] = True
         self.assertNotIn(("warn", "E04"), codes(m))
 
+    def test_agent_appending_to_audit_log_is_not_excessive_agency(self):
+        m = dfd.load(os.path.join(EX, "support_agent.json"))
+        m["diagrams"][0]["flows"].append({"from": "agent", "to": "LOG", "name": "Action record"})
+        msgs = " ".join(i["message"] for i in dfd.check(m) if i["code"] == "E04")
+        self.assertNotIn("Action record", msgs)
+
     def test_all_flows_lists_internal_flows(self):
         m = dfd.load(os.path.join(EX, "support_agent.json"))
         row = "Answer customer → Change billing plan: Plan change request"

@@ -1425,7 +1425,8 @@ def ai_candidates(m, x):
         t.append("LLM10 unbounded consumption (cost, rate limits)")
         return "; ".join(t)
     if k in ("llm", "agent"):
-        people = sorted({label(m, f["from"]) for f in ins if kind_any(m, f["from"]) == "entity" and not ai_kind(m, f["from"])})
+        people = sorted({label(m, src) for ag_, _, src, path in untrusted_writes_all(m, x) if not ai_kind(m, src) and len(path) <= 3}
+                        | {label(m, f["from"]) for f in ins if kind_any(m, f["from"]) == "entity" and not ai_kind(m, f["from"])})
         if people: t.append("LLM01 direct prompt injection from " + ", ".join(people))
         if any(kind_any(m, f["from"]) in ("store", "process") or ai_kind(m, f["from"]) for f in ins):
             t.append("LLM01 indirect injection through retrieved/tool/model content")
@@ -1435,8 +1436,9 @@ def ai_candidates(m, x):
         readers = sorted({label(m, f["to"]) for f in outs if kind_any(m, f["to"]) == "entity" and not ai_kind(m, f["to"])})
         if readers: t.append("LLM09 misinformation reaching " + ", ".join(readers))
     if k == "agent":
-        w = [f for f in outs if ai_kind(m, f["to"]) is None and (kind_any(m, f["to"]) == "store" or kind_any(m, f["to"]) == "process"
-             and any(g["from"] == f["to"] and kind_any(m, g["to"]) in ("store", "entity") for g in fl))]
+        w = [f for f in outs if ai_kind(m, f["to"]) is None and (kind_any(m, f["to"]) == "store" and not append_only(m, f["to"])
+             or kind_any(m, f["to"]) == "process" and any(g["from"] == f["to"] and (kind_any(m, g["to"]) == "entity" or
+                 kind_any(m, g["to"]) == "store" and not append_only(m, g["to"])) for g in fl))]
         if w: t.append("LLM06 excessive agency: writes/calls " + ", ".join(sorted({label(m, f['to']) for f in w})) + " - least privilege? human approval?")
     if k == "llm" and kind_any(m, x) == "entity":
         t += ["LLM03 supply chain (model/provider)", "provider retention of prompts (zero-retention? DPA? region?)"]
@@ -1444,6 +1446,24 @@ def ai_candidates(m, x):
         t += ["LLM08 vector/embedding weaknesses (access control per document, inversion)"]
         if any(kind_any(m, f["from"]) == "entity" or ai_kind(m, f["from"]) for f in ins): t.append("LLM04 poisoning: who can write what gets retrieved?")
     return "; ".join(t)
+
+def append_only(m, x):
+    """Audit/log stores only get appended to: writing there is a control, not a risky action."""
+    return x in (m.get("append_only") or []) or (x in m["stores"] and bool(re.search(
+        r"\b(log|logs|audit|auditoria|registo de acessos|journal|журнал|аудит)\b", norm(m["stores"][x]))))
+
+def untrusted_writes_all(m, agent):
+    """Sources reaching this llm/agent element (writes or not): used for the direct-injection candidate."""
+    fl = flatten(m); out, stack = [], [(agent, [], frozenset([agent]))]
+    while stack and len(out) < 40:
+        node, path, on_path = stack.pop()
+        for f in fl:
+            if f["to"] != node or f.get("validated") or f.get("human_approval"): continue
+            src = f["from"]
+            if kind_any(m, src) == "entity": out.append((agent, None, src, [f.get("name", "")] + path))
+            elif kind_any(m, src) == "process" and src not in on_path and len(path) < 6:
+                stack.append((src, [f.get("name", "")] + path, on_path | {src}))
+    return out
 
 def untrusted_writes(m):
     """Own check (taint path): content from an external entity reaches an agent that writes a store or calls a
@@ -1453,23 +1473,25 @@ def untrusted_writes(m):
     out = []
     for ag in agents:
         def side_effect(x):                               # a store, or a tool process that changes a store / tells someone
-            if kind_any(m, x) == "store": return True
-            return kind_any(m, x) == "process" and any(g["from"] == x and kind_any(m, g["to"]) in ("store", "entity") for g in fl)
+            if kind_any(m, x) == "store": return not append_only(m, x)
+            return kind_any(m, x) == "process" and any(g["from"] == x and (kind_any(m, g["to"]) == "entity" or
+                   kind_any(m, g["to"]) == "store" and not append_only(m, g["to"])) for g in fl)
         writes = [f for f in fl if f["from"] == ag and side_effect(f["to"]) and not f.get("human_approval") and ai_kind(m, f["to"]) is None]
         if not writes: continue
         # walk backwards from the agent to entities, stopping at flows marked validated / human_approval
-        seen, stack, srcs = set(), [(ag, [])], {}
-        while stack:
-            node, path = stack.pop()
+        found, stack = [], [(ag, [], frozenset([ag]))]
+        while stack and len(found) < 40:
+            node, path, on_path = stack.pop()
             for f in fl:
                 if f["to"] != node or f.get("validated") or f.get("human_approval"): continue
                 src = f["from"]
                 if kind_any(m, src) == "entity":
-                    srcs.setdefault(src, [f.get("name", "")] + path)
-                elif src not in seen and len(path) < 6:
-                    seen.add(src); stack.append((src, [f.get("name", "")] + path))
-        for src, path in srcs.items():
-            for w in writes: out.append((ag, w, src, path))
+                    found.append((src, [f.get("name", "")] + path))
+                elif src not in on_path and len(path) < 6 and src != ag:
+                    stack.append((src, [f.get("name", "")] + path, on_path | {src}))
+        uniq = list(dict.fromkeys((src, tuple(p_)) for src, p_ in found))
+        for w in writes:
+            for src, path in uniq: out.append((ag, w, src, list(path)))
     return out
 
 def to_stride(m, privacy=False, all_flows=False):
