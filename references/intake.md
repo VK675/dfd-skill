@@ -31,11 +31,17 @@
 | U12 | Deadline or time you have? | — | when the job is big; scope the help |
 | U13 | Does your course allow AI help, and must you declare it? | assume limited: coach, and remind them to declare | graded work, before choosing the help level |
 | U14 | Individual or group work? Which part is yours? | individual | group work: coach only their part |
-| U15 | Does your teacher draw external entities on lower-level diagrams? One arrow per message, or grouped flows? | entities drawn (marked * if repeated); one flow per message | before level 1 (house rules) |
+| U15 | Does your teacher draw external entities on lower-level diagrams? One arrow per message, or grouped flows? Are dashed control flows (or a "Time" source) allowed? | entities drawn (marked * if repeated); one flow per message; no control flows | before level 1 (house rules, `control_flows_allowed`) |
 | U16 | Must the names match another deliverable (ER model, use cases, class diagram, report text)? | yes if one exists | before naming stores and flows |
 | U17 | Feedback form: all findings at once, the 3 most important first, or one at a time? | 3 first (coach reply format) | before the first review |
 | U18 | Where will it be seen: A4 print, slide, screen? Black and white? | A4, must survive grayscale | before layout, not only at delivery |
+| U19 | Will you hand in all levels, or only one page (e.g. level 1)? | all levels the brief asks for | scope of checks: a single page gets no context balancing (S03 is then only a note) |
+| U20 | Does any step happen outside the system (payment at the bank, approval by another department, a phone call)? | ask per story | boundary; such steps are outside steps in `stories` |
+| U21 | Is any store owned and filled by another system (a ministry database, the school portal)? | no | another system's data is an external entity you query, not your store (avoids a read-only store, R07) |
 | T1 | (teacher) Per-student reports, a class summary of common errors, or both? Rubric with weights? Your own reference model? | both; no weights | before `grade` |
+| T2 | (teacher) In which language should the reports be, and will students read them directly? | the class language; written to be read by students | `grade --lang`, tone of the messages |
+| T3 | (teacher) How do submissions arrive: .drawio, PNG/PDF, Lucidchart/Visio exports? | .drawio | `grade` reads .drawio/.json; images must be transcribed first (one by one, with the student's file name) |
+| T4 | (teacher) Must names match the brief exactly, or are synonyms fine? | synonyms fine | how to read the reference comparison: exact names count; the near-match list shows synonyms and typos |
 
 ## Tier 3: engineer mode
 
@@ -50,6 +56,7 @@
 | E7 | What is out of scope (shared platform, identity provider, cloud provider internals)? | shared platforms as external entities |
 | E8 | What are the crown jewels (the data or function whose loss hurts most), and who is the attacker: outsider, malicious tenant/customer, insider, compromised dependency? | customer PII and payments; outsider + compromised dependency | prioritises STRIDE rows |
 | E9 | Does an LLM, agent or ML model sit in a data path? Where do prompts, retrieved documents, tool outputs and training data come from, and what can its output trigger? | ask whenever "AI", "model" or "agent" appears | new trust boundaries: prompt injection, poisoning, excessive agency (OWASP LLM Top 10) |
+| E16 | Should internal flows be covered too, or only boundary crossings? Which risk scale: likelihood × impact, CVSS, DREAD, the team's own? | crossings first, likelihood × impact (high/medium/low) | `stride --all-flows`; add a column for the rating |
 | E13 | (if E9) Which tools can the agent call, under which identity, and which of them change data or send messages? Does any write run without a person approving it? | read-only tools; writes need approval | LLM06 excessive agency; `human_approval` flags |
 | E14 | (if E9) Who provides the model? Does the provider keep prompts (zero-retention, DPA, region)? | assume it keeps them 30 days | LLM02, LLM03, GDPR transfers |
 | E15 | (if E9) Which content reaches the model's context: user text, retrieved documents (who can write them?), tool output, e-mails? | everything listed is untrusted | indirect-injection boundaries, `retrieval` stores |
