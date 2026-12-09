@@ -13,6 +13,7 @@ Do these tasks and time yourself honestly (say "instantly", "after a search", "c
 4. Label check: list every label you could not attach to exactly one arrow at first look, and every label that covers a line, a shape or another label.
 5. Visual noise: anything that draws the eye without meaning (uneven spacing, lines almost touching, crowded corners, empty areas, inconsistent sizes).
 6. Copies: did the * copies help or confuse you?
+7. Transcription (only if the prompt asks for a round-trip test): list every element you see (type + exact text) and every arrow as `from | to | label`, exactly as you read it, one per line, including arrows whose label you are unsure of (mark them `?`). Do not tidy or guess what was meant: the point is to measure what a stranger reads.
 
 Output (in the language you were asked to write in, default English):
 - A 1-line verdict: easy / acceptable / hard to read.

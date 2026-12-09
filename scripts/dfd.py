@@ -14,7 +14,9 @@
                                                       judged by the real metrics (the default way to lay out)
   python3 dfd.py lineage model.json "Flow name" [--field F]   where each field of an output comes from
   python3 dfd.py stories model.json                   replay the model's "stories" (real cases) through the flows
-  python3 dfd.py diff    a.json b.json                compare two models by names (versions, round-trip test)
+  python3 dfd.py diff    a.json b.json|reading.txt [--diagram N]
+                                                      compare by names: versions, or a reader's transcription
+                                                      ('from | to | label' lines) of one page (round-trip test)
   python3 dfd.py import  a.drawio [b.drawio ...] [-o model.json] [--check]
                                                       read an existing draw.io DFD into a model
 
@@ -824,8 +826,6 @@ def legend_cells(m, x, y, copies, notation):
                f'<mxPoint x="{x + 26}" y="{y + 119}" as="targetPoint"/></mxGeometry></mxCell>')
     return out
 
-CONTEXT_LANES = True     # context page drawn like the others (straight lanes, placed labels)
-
 def to_drawio(m):
     notation = STYLE.get(m.get("notation", "yourdon"), STYLE["yourdon"])
     out = ['<mxfile host="dfd.py" type="device">']
@@ -868,7 +868,7 @@ def to_drawio(m):
                 val, st = html.escape(label(m, x)), OFFPAGE
             cells.append(f'<mxCell id="{cid(x0)}" value="{xesc(val, {chr(34): "&quot;"})}" style="{st}" vertex="1" parent="1">'
                          f'<mxGeometry x="{px:.0f}" y="{py:.0f}" width="{w}" height="{h}" as="geometry"/></mxCell>')
-        if d["expands"] is not None or CONTEXT_LANES:   # exact ports + placed labels
+        if True:                                        # every page: exact ports + placed labels
             geo = page_geometry(m, d, pos, flows)
             d["_metrics"] = page_metrics(geo, pos)
             if m.get("boundaries"): d["_metrics"]["zone_intruders"] = intruders
@@ -884,80 +884,6 @@ def to_drawio(m):
                 cells.append(f'<mxCell id="e{ei}" value="{val}" style="{st_e}" edge="1" parent="1" source="{cid(a)}" target="{cid(b)}">'
                              f'<mxGeometry x="{lab["t"]:.2f}" relative="1" as="geometry">'
                              f'<mxPoint x="{lab["off"][0]:.0f}" y="{lab["off"][1]:.0f}" as="offset"/></mxGeometry></mxCell>')
-        else:
-            groups = {}
-            for f in flows:
-                groups.setdefault(frozenset((f["from"], f["to"])), []).append(f)
-            cid_of = {v: k for k, v in pos.items()}
-            def is_round(x):
-                return kind(m, d, x) == "process" and m.get("notation", "yourdon") != "gane-sarson"
-            ei = 0
-            for pair, fl in groups.items():
-                for k, f in enumerate(fl):
-                    a, b = f["from"], f["to"]
-                    if a not in pos or b not in pos: continue
-                    ax, ay = pos[a][0] + pos[a][2] / 2, pos[a][1] + pos[a][3] / 2
-                    bx, by = pos[b][0] + pos[b][2] / 2, pos[b][1] + pos[b][3] / 2
-                    pts = ""
-                    stagger = None; port_style = ""; side = None
-                    if len(fl) > 1 and d["expands"] is None:         # context: fan the flows apart
-                        horiz = abs(bx - ax) >= abs(by - ay)
-                        gap = 30 if horiz else max(len(g.get("name", "")) for g in fl) * 6.5 + 16
-                        off = (k - (len(fl) - 1) / 2) * gap
-                        sx, sy = sorted([a, b]) == [a, b] and (1, 1) or (-1, -1)
-                        dx, dy = bx - ax, by - ay
-                        L = math.hypot(dx, dy) or 1
-                        mx, my = (ax + bx) / 2 - dy / L * off * sx, (ay + by) / 2 + dx / L * off * sy
-                        pts = f'<Array as="points"><mxPoint x="{mx:.0f}" y="{my:.0f}"/></Array>'
-                    elif len(fl) > 1:                                # lower levels: straight parallel lanes, exact ports
-                        off = (k - (len(fl) - 1) / 2) * 22
-                        s_ = 1 if sorted([a, b]) == [a, b] else -1
-                        dx, dy = bx - ax, by - ay
-                        L = math.hypot(dx, dy) or 1
-                        ux, uy = dx / L, dy / L
-                        nx, ny = -uy * off * s_, ux * off * s_
-                        def port(cx_, cy_, box, sign):
-                            """Where the lane (offset by n) leaves the shape centred at (cx_, cy_), going sign*u."""
-                            x0, y0, w0, h0 = box
-                            vx, vy = ux * sign, uy * sign
-                            if is_round(base(cid_of[box])):
-                                r = min(w0, h0) / 2
-                                t = math.sqrt(max(r * r - off * off, 1))
-                            else:
-                                ts = []
-                                if abs(vx) > 1e-9: ts.append((w0 / 2 - nx * (1 if vx > 0 else -1)) / abs(vx))
-                                if abs(vy) > 1e-9: ts.append((h0 / 2 - ny * (1 if vy > 0 else -1)) / abs(vy))
-                                t = min(t_ for t_ in ts if t_ > 0)
-                            px_, py_ = cx_ + nx + vx * t, cy_ + ny + vy * t
-                            return (px_ - x0) / w0, (py_ - y0) / h0
-                        ex_, ey_ = port(ax, ay, pos[a], 1)
-                        nx_, ny_ = port(bx, by, pos[b], -1)
-                        port_style = (f"exitX={ex_:.3f};exitY={ey_:.3f};exitDx=0;exitDy=0;exitPerimeter=0;"
-                                      f"entryX={nx_:.3f};entryY={ny_:.3f};entryDx=0;entryDy=0;entryPerimeter=0;")
-                        spread = [-0.3, 0.3] if len(fl) == 2 else [-0.35 + i * (0.7 / (len(fl) - 1)) for i in range(len(fl))]
-                        stagger = spread[k] if k < len(spread) else 0
-                        if s_ < 0: stagger = -stagger                  # measure along the pair's own direction
-                        if abs(dx) > abs(dy) * 1.2: stagger = None     # side-by-side lanes already separate the labels
-                        if off and len(fl) == 2:                       # outer lane: put the label beside its own line
-                            lw = len(f.get("name", "")) * 6.2 + 10
-                            nl = math.hypot(nx, ny) or 1
-                            dist = (lw / 2 + 6) if abs(uy) >= abs(ux) else 12
-                            side = (nx / nl * dist, ny / nl * dist)
-                            stagger = None
-                    ei += 1
-                    val = xesc(flow_text(f), {chr(34): "&quot;"}).replace("\n", "&#10;")
-                    st_e = EDGE + port_style + ("strokeColor=#b85450;" if crosses(m, f) else "")
-                    lx = ""
-                    if f.get("label_at") is not None:                    # -1 = at the source, 0 = middle, 1 = at the target
-                        lx = f' x="{float(f["label_at"]):.2f}"'
-                    elif stagger is not None:
-                        lx = f' x="{stagger:.2f}"'
-                    elif d["expands"] is None and not pts:                 # context: labels where the lines spread out
-                        lx = ' x="-0.35"' if kind(m, d, base(a)) == "entity" else ' x="0.35"'
-                    offs = f'<mxPoint x="{side[0]:.0f}" y="{side[1]:.0f}" as="offset"/>' if side else ""
-                    if side: st_e += "labelBackgroundColor=none;"
-                    cells.append(f'<mxCell id="e{ei}" value="{val}" style="{st_e}" edge="1" parent="1" source="{cid(a)}" target="{cid(b)}">'
-                                 f'<mxGeometry{lx} relative="1" as="geometry">{pts}{offs}</mxGeometry></mxCell>')
         if pos and m.get("legend", True):                  # key + version line (C4 / Azure diagram guidance)
             right = max(b_[0] + b_[2] for b_ in pos.values())
             bottom = max(b_[1] + b_[3] for b_ in pos.values())
@@ -1610,15 +1536,22 @@ def check_stories(m):
 def diff_models(a, b):
     """Compare two models by names (ids may differ): versions, or a reader's transcription of a picture
     against the source model (round-trip test)."""
+    def bare(t):                       # drop ids and copy marks: '5.0 Провести приём *' -> 'провести приём'
+        t = re.sub(r"\s*\*\s*$", "", t.strip())
+        t = re.sub(r"^(\d+(\.\d+)*|D\d+|F\d+|M\d+)\s*[|:.-]?\s*", "", t, flags=re.I)
+        return norm(t)
     def side(m):
+        if "_pairs" in m:              # a plain transcription: from | to | label
+            fl = {(bare(a_), bare(b_), norm(l_)) for a_, b_, l_ in m["_pairs"]}
+            return {x for f in fl for x in f[:2]}, fl
         procs = {}
         for d in m["diagrams"]:
             for p, nm in d["processes"].items(): procs[p] = nm
         def nm(x):
-            if x in m["entities"]: return "E:" + norm(m["entities"][x])
-            if x in m["stores"]: return "S:" + norm(m["stores"][x])
-            return "P:" + norm(procs.get(x, x))
-        els = {nm(x) for x in list(m["entities"]) + list(m["stores"])} | {"P:" + norm(v) for v in procs.values()}
+            if x in m["entities"]: return bare(m["entities"][x])
+            if x in m["stores"]: return bare(m["stores"][x])
+            return bare(procs.get(x, x))
+        els = {nm(x) for x in list(m["entities"]) + list(m["stores"])} | {bare(v) for v in procs.values()}
         fl = {(nm(f["from"]), nm(f["to"]), norm(f.get("name", ""))) for d in m["diagrams"] for f in d["flows"]}
         return els, fl
     ea, fa = side(a); eb, fb = side(b)
@@ -1648,6 +1581,7 @@ def main():
     li = sub.add_parser("lineage"); li.add_argument("model"); li.add_argument("flow"); li.add_argument("--field")
     so = sub.add_parser("stories"); so.add_argument("model")
     df = sub.add_parser("diff"); df.add_argument("first"); df.add_argument("second")
+    df.add_argument("--diagram", type=int, help="compare only this page of JSON models (round-trip of one picture)")
     im = sub.add_parser("import"); im.add_argument("files", nargs="+"); im.add_argument("-o", "--out")
     im.add_argument("--check", action="store_true")
     a = ap.parse_args()
@@ -1675,7 +1609,14 @@ def main():
             iss = check(m); print_report(m, iss)
         return
     if a.cmd == "diff":
-        r = diff_models(load(a.first), load(a.second))
+        def ld(path, di):
+            if not path.endswith(".json"):
+                rows = [[c.strip() for c in ln.strip().strip("|").split("|")] for ln in open(path, encoding="utf-8")]
+                return {"_pairs": [r[:3] for r in rows if len(r) >= 3 and r[0] and not set(r[0]) <= set("-: ")]}
+            m_ = load(path)
+            if di is not None: m_["diagrams"] = [m_["diagrams"][di]]
+            return m_
+        r = diff_models(ld(a.first, a.diagram), ld(a.second, a.diagram))
         for k, v in r.items():
             if isinstance(v, list):
                 print(f"{k} ({len(v)})")
