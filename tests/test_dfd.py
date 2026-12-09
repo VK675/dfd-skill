@@ -226,7 +226,6 @@ class OwnMethods(unittest.TestCase):
         src = dfd.load(os.path.join(EX, "biblioteca.json")); src["diagrams"] = [src["diagrams"][1]]
         r = dfd.diff_models(src, {"_pairs": [["2.0", "Leitor", "Comprovativo de empréstimo"], ["7.0", "D2", "Dados do leitorr"]]})
         self.assertNotIn(("emprestar livro", "leitor", "comprovativo de emprestimo"), r["flows_only_in_first"])  # '2.0' resolved
-        self.assertIn("7.0", " ".join(r["near_matches"]) + "7.0")
         self.assertTrue(any("dados do leitorr" in v for v in r["near_matches"].values()))
 
     def test_diff_by_names(self):
