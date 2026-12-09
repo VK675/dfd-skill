@@ -415,6 +415,66 @@ def _dist_seg(pt, p, q):
     t = max(0, min(1, ((pt[0] - p[0]) * dx + (pt[1] - p[1]) * dy) / L2))
     return math.hypot(pt[0] - p[0] - t * dx, pt[1] - p[1] - t * dy)
 
+def context_ports(m, d, pos, edges, round_):
+    """Context page: give every flow its own slot on the system's outline, ordered by the angle of its entity,
+    and spread each entity's ends along its face in the same order, so bundles never cross (own method)."""
+    sysid = next(iter(d["processes"]))
+    if sysid not in pos: return
+    X, Y, W, H = pos[sysid]; cx, cy = X + W / 2, Y + H / 2
+    def outline(th):
+        if round_(sysid): return (cx + W / 2 * math.cos(th), cy + H / 2 * math.sin(th))
+        c, s_ = math.cos(th), math.sin(th)
+        t = min((W / 2) / abs(c) if abs(c) > 1e-9 else 1e9, (H / 2) / abs(s_) if abs(s_) > 1e-9 else 1e9)
+        return (cx + c * t, cy + s_ * t)
+    def other(e): return e["b"] if e["a"] == sysid else e["a"]
+    mine = [e for e in edges if sysid in (e["a"], e["b"]) and other(e) in pos]
+    if not mine: return
+    ang = {}
+    for e in mine:
+        o = other(e); ox, oy = pos[o][0] + pos[o][2] / 2, pos[o][1] + pos[o][3] / 2
+        ang[o] = math.atan2(oy - cy, ox - cx)
+    by_ent = {}
+    for e in mine: by_ent.setdefault(other(e), []).append(e)
+    n = len(mine); gap = min(0.22, 2 * math.pi * 0.85 / n)
+    ents = sorted(by_ent, key=lambda o: ang[o])
+    if len(ents) > 1:                                       # start the sequence after the widest empty arc (no wrap)
+        gaps = [((ang[ents[(i + 1) % len(ents)]] - ang[ents[i]]) % (2 * math.pi), i) for i in range(len(ents))]
+        i0 = max(gaps)[1] + 1
+        ents = ents[i0:] + ents[:i0]
+    want, seq = [], []
+    base_ = ang[ents[0]]
+    for o in ents:
+        fl = by_ent[o]; a0 = base_ + ((ang[o] - base_) % (2 * math.pi))
+        # order inside the bundle: flows towards the entity's far side first, so lines stay parallel
+        for k, e in enumerate(fl):
+            want.append(a0 + (k - (len(fl) - 1) / 2) * gap); seq.append(e)
+    a_ = want[:]
+    for _ in range(30):                                     # keep the order, gaps >= gap, close to the wish
+        for i in range(1, len(a_)): a_[i] = max(a_[i], a_[i - 1] + gap)
+        shift = sum(x - w for x, w in zip(a_, want)) / len(a_)
+        a_ = [x - shift for x in a_]
+        for i in range(len(a_) - 2, -1, -1): a_[i] = min(a_[i], a_[i + 1] - gap)
+    slots = list(zip(a_, seq))
+    theta = {id(e): th for th, e in slots}
+    for o, fl in by_ent.items():
+        ox, oy, ow, oh = pos[o]; ocx, ocy = ox + ow / 2, oy + oh / 2
+        dx, dy = cx - ocx, cy - ocy
+        horiz = abs(dx) * oh >= abs(dy) * ow                # the face turned to the system
+        pts = {id(e): outline(theta[id(e)]) for e in fl}
+        order = sorted(fl, key=lambda e: pts[id(e)][1] if horiz else pts[id(e)][0])
+        for k, e in enumerate(order):
+            frac = (k + 1) / (len(fl) + 1)
+            if horiz:
+                fx = ox + ow if dx > 0 else ox
+                fy = oy + oh * (0.15 + 0.7 * frac)
+            else:
+                fy = oy + oh if dy > 0 else oy
+                fx = ox + ow * (0.15 + 0.7 * frac)
+            q = pts[id(e)]
+            e["p0"], e["p1"] = ((fx, fy), q) if e["a"] == o else (q, (fx, fy))
+            L = math.hypot(e["p1"][0] - e["p0"][0], e["p1"][1] - e["p0"][1]) or 1
+            e["u"] = ((e["p1"][0] - e["p0"][0]) / L, (e["p1"][1] - e["p0"][1]) / L)
+
 def page_geometry(m, d, pos, flows):
     """Exact port points for every flow (parallel flows as straight lanes) and a label position chosen so that
     labels do not cover shapes, other labels or other flows. Returns one dict per flow."""
@@ -431,7 +491,9 @@ def page_geometry(m, d, pos, flows):
             bx, by = pos[b][0] + pos[b][2] / 2, pos[b][1] + pos[b][3] / 2
             L = math.hypot(bx - ax, by - ay) or 1
             ux, uy = (bx - ax) / L, (by - ay) / L
-            off = (k - (len(fl) - 1) / 2) * 32
+            span = min(min(pos[a][2], pos[a][3]), min(pos[b][2], pos[b][3])) * 0.8   # lanes must hit both shapes
+            gap = min(32, span / (len(fl) - 1)) if len(fl) > 1 else 0
+            off = (k - (len(fl) - 1) / 2) * gap
             s_ = 1 if sorted([a, b]) == [a, b] else -1
             nx, ny = -uy * off * s_, ux * off * s_
             def port(x, cx_, cy_, sign):
@@ -449,6 +511,7 @@ def page_geometry(m, d, pos, flows):
             p0, p1 = port(a, ax, ay, 1), port(b, bx, by, -1)
             edges.append({"flow": f, "a": a, "b": b, "p0": p0, "p1": p1, "u": (ux, uy),
                           "text": flow_text(f), "size": label_size(flow_text(f))})
+    if d["expands"] is None: context_ports(m, d, pos, edges, round_)
     shapes = {x: (b_[0] - 2, b_[1] - 2, b_[0] + b_[2] + 2, b_[1] + b_[3] + 2) for x, b_ in pos.items()}
     roundish = {x for x in pos if round_(x)}
     def shape_overlap(box, x):
@@ -761,6 +824,8 @@ def legend_cells(m, x, y, copies, notation):
                f'<mxPoint x="{x + 26}" y="{y + 119}" as="targetPoint"/></mxGeometry></mxCell>')
     return out
 
+CONTEXT_LANES = True     # context page drawn like the others (straight lanes, placed labels)
+
 def to_drawio(m):
     notation = STYLE.get(m.get("notation", "yourdon"), STYLE["yourdon"])
     out = ['<mxfile host="dfd.py" type="device">']
@@ -803,7 +868,7 @@ def to_drawio(m):
                 val, st = html.escape(label(m, x)), OFFPAGE
             cells.append(f'<mxCell id="{cid(x0)}" value="{xesc(val, {chr(34): "&quot;"})}" style="{st}" vertex="1" parent="1">'
                          f'<mxGeometry x="{px:.0f}" y="{py:.0f}" width="{w}" height="{h}" as="geometry"/></mxCell>')
-        if d["expands"] is not None:                    # lower levels: exact ports + placed labels
+        if d["expands"] is not None or CONTEXT_LANES:   # exact ports + placed labels
             geo = page_geometry(m, d, pos, flows)
             d["_metrics"] = page_metrics(geo, pos)
             if m.get("boundaries"): d["_metrics"]["zone_intruders"] = intruders
