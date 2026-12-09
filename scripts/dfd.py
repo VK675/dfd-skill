@@ -241,6 +241,9 @@ VAGUE = {"dados", "informacao", "informacoes", "info", "data", "information", "r
 PHYSICAL = re.compile(r" (excel|spreadsheet|folha de calculo|e-?mail|whatsapp|telegram|sms|pdf|word|sql|mysql|postgres|google( sheets| forms| drive)?|"
                       r"onedrive|dropbox|ficheiro|file|papel|paper|printout|impresso|fax|telefone|phone call|api|json|csv|xml|"
                       r"таблица excel|эксель|почта|ватсап|файл|бумаг[аи]) ")
+def phys_key(nm):
+    return re.sub(r"\s+", " ", re.sub(r"[()\[\],;:/\\.]", " ", norm(nm))).strip()
+
 CONTROL = re.compile(r"^ se |(?<!para) se .* (entao|:)| (retry|if|else|loop|repeat|next step|go to|goto|senao|caso contrario|repetir|tentar novamente|"
                      r"если|иначе|повторить|цикл) ")
 CLOCK = re.compile(r" (clock|timer|time|calendar|scheduler|cron|relogio|tempo|calendario|temporizador|agendador|"
@@ -383,7 +386,7 @@ def check(m):
         for p, nm in procs.items():
             if not nm.strip():
                 add("error", "N06", W, f"process {disp_pid(p)} has no name"); continue
-            if PHYSICAL.search(" " + norm(nm) + " ") and not (m.get("physical") or flat(m)):
+            if PHYSICAL.search(" " + phys_key(nm) + " ") and not (m.get("physical") or flat(m)):
                 add("info", "N09", W, f"process {disp_pid(p)} '{nm}' names a tool or medium: name what is done to the data")
             if d["expands"] is not None and len(re.findall(r"\b(e|and|и|и затем|then|depois)\b", norm(nm))) >= 1 and \
                     len([w for w in norm(nm).split() if looks_like_verb(w, lang)]) >= 2:
@@ -405,7 +408,7 @@ def check(m):
                 continue
             if a == b:
                 add("error", "R13", W, f"flow '{nm}' goes from {label(m,a)} to itself: " + ("a process does not send data to itself "
-                    "(split it into two processes, or the data stays inside)" if ka == "process" else f"an {ka} cannot send data to itself"))
+                    "(split it into two processes, or the data stays inside)" if ka == "process" else f"{'an entity' if ka == 'entity' else 'a store'} cannot send data to itself"))
             if d["expands"] is not None and d["expands"] in (a, b):
                 add("error", "R14", W, f"flow '{nm}' touches {disp_pid(d['expands'])}, the process this diagram decomposes: "
                     "a child diagram shows the parent's inputs and outputs connected to its sub-processes, never the parent itself")
@@ -413,7 +416,7 @@ def check(m):
                 if k_ == "offpage" and d["expands"] not in (None, x_) and depth(x_) > depth(d["expands"]):
                     add("error", "R15", W, f"flow '{nm}' connects to {disp_pid(x_)}, a sub-process of another process: this page "
                         f"may only reference processes at its parent's level (e.g. {disp_pid(x_.split('.')[0])}); the detail belongs on that process's own child diagram")
-            if nm and not (m.get("physical") or flat(m)) and PHYSICAL.search(" " + norm(nm) + " "):
+            if nm and not (m.get("physical") or flat(m)) and PHYSICAL.search(" " + phys_key(nm) + " "):
                 add("info", "N09", W, f"flow '{nm}' names a medium or tool, not data: in a logical DFD name the data "
                     "(the content of the e-mail, sheet or message); keep tools for a physical DFD")
             if f.get("control") and not R["control_flows_allowed"]:
@@ -535,10 +538,10 @@ def check(m):
         if n > 1: add("error", "S06", "model", f"{n} diagrams decompose {disp_pid(P)}: one process has one child diagram; merge them")
     if not (m.get("physical") or flat(m)):
         for sid, nm in m["stores"].items():
-            if PHYSICAL.search(" " + norm(nm) + " "):
+            if PHYSICAL.search(" " + phys_key(nm) + " "):
                 add("info", "N09", "model", f"store {sid} '{nm}' names the medium (sheet, file, database product): name the data it keeps")
         for e, nm in m["entities"].items():
-            if PHYSICAL.search(" " + norm(re.sub(r"[()]", " ", nm)) + " "):
+            if PHYSICAL.search(" " + phys_key(nm) + " "):
                 add("info", "N09", "model", f"entity '{nm}' names a technology: name the organisation or role behind it")
     seen_names = {}
     for e, nm in m["entities"].items():
@@ -969,7 +972,7 @@ OFFPAGE = "rounded=1;dashed=1;whiteSpace=wrap;html=1;fillColor=none;strokeColor=
 EDGE = "endArrow=block;endFill=1;html=1;fontSize=12;labelBackgroundColor=#ffffff;curved=0;"
 BOUNDARY = ("rounded=1;arcSize=4;dashed=1;dashPattern=8 6;strokeColor=#b85450;strokeWidth=2;fillColor=none;html=1;"
             "verticalAlign=top;align=left;spacingLeft=8;fontColor=#b85450;fontStyle=2;container=0;")
-TITLE = "text;html=1;align=left;verticalAlign=top;fontSize=16;fontStyle=1;"
+TITLE = "text;html=1;align=left;verticalAlign=top;fontSize=16;fontStyle=1;dfdTitle=1;"
 
 DUP_AFTER = 4          # an entity linked to more processes than this gets duplicated on the page
 
@@ -1021,7 +1024,10 @@ def size(m, d, x):  # noqa
     if k == "process":
         if m.get("notation") == "gane-sarson": return (190, 130) if d["expands"] is None else (150, 100)
         return (180, 180) if d["expands"] is None else (130, 130)
-    if k == "store": return (200, 44)
+    if k == "store":
+        nm_ = m["stores"].get(base(x), "")
+        extra = (14 + 8 * len(base(x))) if m.get("notation") == "gane-sarson" else 8 * len(base(x)) + 8
+        return (max(200, min(320, extra + int(7.2 * len(nm_)) + 24)), 44)
     if k == "offpage": return (160, 50)
     return (140, 70)
 
@@ -1370,8 +1376,10 @@ def to_tables(m):
             outs = "; ".join(f"{f['name']} → {m['entities'][f['to']]}" for f in d0["flows"] if f["from"] == p and f["to"] in m["entities"]) or "—"
             trig = [f for f in d0["flows"] if f["to"] == p and f["from"] in m["entities"]]
             for f in trig:
-                asked = any(g["from"] == p and g["to"] == f["from"] and REQUEST.search(" " + norm(g.get("name", "")) + " ")
-                            for g in d0["flows"])
+                sent = [g for g in d0["flows"] if g["from"] == p and g["to"] == f["from"]]
+                asked = any(REQUEST.search(" " + norm(g.get("name", "")) + " ") for g in sent) or (sent and (ai_kind(m, f["from"]) or
+                        re.search(r"\b(provider|gateway|bank|banco|api|service|servico|system|sistema|fornecedor|authority|autoridade|"
+                                  r"провайдер|банк|сервис|система)\b", norm(m["entities"][f["from"]]))))
                 typ = t[18] if asked else t[13]                      # an answer to this process's own request is no event
                 out.append(f"| {m['entities'][f['from']]}: {f['name']} | {typ} | {label(m, p)} | {outs} |")
             if not trig:
@@ -1667,7 +1675,7 @@ def import_drawio(paths):
                 geo[cid] = tuple(float(g.get(k, 0)) for k in ("x", "y", "width", "height"))
         verts, texts, edges, elabels = {}, {}, {}, {}
         for cid, c in cells.items():
-            if "dfdLegend=1" in (c.get("style") or "") or "dfdDeco=1" in (c.get("style") or ""): continue   # key, footer, dividers
+            if any(k_ in (c.get("style") or "") for k_ in ("dfdLegend=1", "dfdDeco=1", "dfdTitle=1")): continue   # key, footer, dividers, title
             if "dfdMeta=1" in (c.get("style") or ""):
                 try: meta_found.update(json.loads(c.get("value", "")))
                 except ValueError: pass

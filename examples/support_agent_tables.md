@@ -22,9 +22,9 @@ C = create, R = read, U = update, D = delete/archive, W = write (C or U: confirm
 | Process | KB Help articles | BILL Billing accounts | LOG Audit log |
 |---|---|---|---|
 | Search help articles | R |  |  |
+| Review audit trail |  |  | R |
 | Publish help article | C |  |  |
 | Change billing plan |  | RU | C |
-| Review audit trail |  |  | R |
 
 No process deletes or archives KB Help articles: how long is the data kept?
 
