@@ -141,7 +141,7 @@ class ManualLayout(unittest.TestCase):
 
 FIX = os.path.join(HERE, "fixtures")
 TEACH_CODES = ["R01", "R02", "R03", "R04", "R05", "R06", "R07", "R08", "R09", "R10", "R11", "R12", "R13", "R14", "R15", "R16",
-               "B01", "B02", "B03", "B04", "B05", "N01", "N02", "N03", "N04", "N05", "N06", "N07", "N08", "N09", "N10",
+               "B01", "B02", "B03", "B04", "B05", "B06", "N01", "N02", "N03", "N04", "N05", "N06", "N07", "N08", "N09", "N10",
                "T01", "T02", "D00", "D01", "D02", "D03", "G01", "S01", "S02", "S03", "S05", "S06", "S07", "E01", "E02", "E03", "E04"]
 
 class NonLatin(unittest.TestCase):
@@ -436,6 +436,15 @@ class Robustness(unittest.TestCase):
         m["dictionary"]["Ciclo"] = "Parte + Ciclo"
         got = {c for _, c in codes(m)}
         for c in ("N12", "N13", "S08", "D04"): self.assertIn(c, got)
+
+    def test_partial_split_is_an_error(self):
+        m = base_model()
+        d2 = m["diagrams"][2]
+        names = [f["name"] for f in d2["flows"]]
+        self.assertIn("Cota do livro", names); self.assertIn("Cartão de leitor", names)
+        d2["flows"] = [f for f in d2["flows"] if f["name"] != "Cota do livro"]
+        d2["flows"].append({"from": "LEI", "to": "2.2", "name": "Cartão de leitor"})
+        self.assertIn("B06", {c for _, c in codes(m)})
 
     def test_grade_survives_unreadable_files(self):
         with tempfile.TemporaryDirectory() as t:

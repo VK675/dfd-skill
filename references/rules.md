@@ -90,6 +90,7 @@ N01 uses a verb lexicon (en, ~250 business verbs), the infinitive endings (pt -a
 | B02 | error | The child has an external flow the parent does not show | add it to the parent (and to the context if it crosses the boundary), or remove it |
 | B03 | error | A child flow with an entity matches none of the parent's flows with that entity (same direction) | add it to the parent, or define it as part of a parent flow in the dictionary |
 | B04 | warn | Parent shows the process using a store; the child does not | connect a child process to the store |
+| B06 | error | A parent flow is split on the child into dictionary parts, but some required part travels on no child flow (partial split). Optional parts `( )` are not required. | "Where does the item list of the pickup request go on this page?" |
 | B05 | error / info | A store first appears in the child: **info** if only this process uses it (local store, correct); **error** if other processes use it too (then the parent must show it) | |
 
 ## Import notes (from `dfd.py import`)

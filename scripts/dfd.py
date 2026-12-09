@@ -199,6 +199,21 @@ def _cyclic(m, name):
         seen.add(x); stack += list(parts(x))
     return False
 
+def required_fields(m, name, seen=None):
+    """Elementary fields a flow must carry: the dictionary expanded, optional parts '( )' left out."""
+    seen = seen or set()
+    dic = {norm(k): v for k, v in m["dictionary"].items()}
+    key = norm(name)
+    if key not in dic or key in seen: return {key}
+    seen.add(key)
+    body = re.sub(r"\*[^*]*\*", "", dic[key])
+    body = re.sub(r"\([^()]*\)", "", body)                       # optional
+    out = set()
+    for part in re.split(r"[+|\[\]{}=]", body):
+        part = re.sub(r"^\d*\s*", "", part).strip()
+        if part: out |= required_fields(m, part, seen)
+    return out
+
 def components(m, name, seen=None):
     """All names a flow decomposes into, through the data dictionary (recursive)."""
     seen = seen or set()
@@ -594,6 +609,16 @@ def check(m):
                 if not any(norm(cn) in comps or any(norm(b) in comps for b in split_bundle(cn)) for cn in cnames):
                     arrow = f"{label(m,x)} -> {disp_pid(P)}" if dr == "in" else f"{disp_pid(P)} -> {label(m,x)}"
                     add("error", "B01", W, f"unbalanced: parent flow '{pn}' ({arrow}) is missing here (or split into parts the data dictionary does not define)")
+                    continue
+                parts = [cn for cn in cnames if norm(cn) in comps and norm(cn) != norm(pn)]
+                if parts and not any(norm(cn) == norm(pn) for cn in cnames):
+                    need = required_fields(m, pn)
+                    got = set().union(*(set(components(m, cn)) for cn in cnames))
+                    missing = sorted(f_ for f_ in need if f_ not in got)
+                    if missing:
+                        arrow = f"{label(m,x)} -> {disp_pid(P)}" if dr == "in" else f"{disp_pid(P)} -> {label(m,x)}"
+                        add("error", "B06", W, f"partial split: parent flow '{pn}' ({arrow}) is split into {', '.join(repr(c) for c in parts)}, "
+                            f"but {', '.join(missing)} of it travel(s) on no child flow")
         reported = set()
         for (x, dr), cnames in child_ext.items():
             if kind(m, d, x) == "store":
@@ -2209,7 +2234,7 @@ def diff_models(a, b):
             "flow_recall": round(len(fa & fb) / len(fa), 2) if fa else 1.0}
 
 # what a student should fix first: meaning before form (boundary, flow logic, balancing, then numbering and names)
-TEACH_ORDER = ["R01", "R02", "R03", "R05", "R06", "R09", "R10", "B01", "B02", "B03", "B05", "R13", "R14", "R15", "S05", "S06",
+TEACH_ORDER = ["R01", "R02", "R03", "R05", "R06", "R09", "R10", "B01", "B02", "B03", "B06", "B05", "R13", "R14", "R15", "S05", "S06",
                "R04", "E02", "E04", "B04", "R07", "R08", "R16", "T02", "N10", "E01", "E03", "R11", "S03", "R12", "N03", "N04", "D00"]
 
 def teach_weight(i):
