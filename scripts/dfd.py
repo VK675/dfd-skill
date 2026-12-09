@@ -1029,12 +1029,13 @@ def to_drawio(m):
                  f'<mxCell id="t" value="{xesc(title, {chr(34): "&quot;"})}" style="{TITLE}" vertex="1" parent="1">'
                  f'<mxGeometry x="40" y="20" width="600" height="30" as="geometry"/></mxCell>']
         def cid(x): return "n_" + re.sub(r"\W", "_", x)
-        intruders = 0
+        intruders = 0; zone_rects = []
         for bi, bd in enumerate(m.get("boundaries", [])):
             boxes = [pos[x] for x in pos if zone_of(m, x) == bd.get("name")]
             if not boxes: continue
             x1 = min(b[0] for b in boxes) - 30; y1 = min(b[1] for b in boxes) - 40
             x2 = max(b[0] + b[2] for b in boxes) + 30; y2 = max(b[1] + b[3] for b in boxes) + 25
+            zone_rects.append((bd.get("name"), (x1, y1, x2, y2)))
             intruders += sum(1 for y, (qx, qy, qw, qh) in pos.items() if zone_of(m, y) != bd.get("name")
                              and qx < x2 and qx + qw > x1 and qy < y2 and qy + qh > y1)
             cells.append(f'<mxCell id="tb{bi}" value="{xesc(bd.get("name", "trust boundary"))}" style="{BOUNDARY}dfdZone=1;" vertex="1" parent="1">'
@@ -1063,7 +1064,12 @@ def to_drawio(m):
         if True:                                        # every page: exact ports + placed labels
             geo = page_geometry(m, d, pos, flows)
             d["_metrics"] = page_metrics(geo, pos)
-            if m.get("boundaries"): d["_metrics"]["zone_intruders"] = intruders
+            if m.get("boundaries"):
+                d["_metrics"]["zone_intruders"] = intruders
+                def _through(e, zn, r):                    # passes through a zone none of its ends belongs to
+                    if zn in (zone_of(m, e["a"]), zone_of(m, e["b"])): return False
+                    return _seg_box(e["p0"], e["p1"], r)
+                d["_metrics"]["flows_through_zones"] = sum(1 for e in geo for zn, r in zone_rects if _through(e, zn, r))
             for ei, e in enumerate(geo, 1):
                 f = e["flow"]; a, b = e["a"], e["b"]
                 (x0, y0), (x1, y1) = e["p0"], e["p1"]
@@ -1673,6 +1679,9 @@ def arrange(m, di, copies=None, cols=None, rows=None, iters=40000, seed=7):
                 c1, c2 = min(c for c, _ in cs), max(c for c, _ in cs); r1, r2 = min(r for _, r in cs), max(r for _, r in cs)
                 for x in nodes:
                     if zmap[x] != zn and c1 <= place[x][0] <= c2 and r1 <= place[x][1] <= r2: total += 400
+                zb = (c1 * GX + 10, r1 * GY + 10, (c2 + 1) * GX - 10, (r2 + 1) * GY - 10)
+                for a, b in segs:                                        # a flow must not cut through a foreign zone
+                    if zn not in (zmap[a], zmap[b]) and _seg_hits_box(C[a], C[b], zb): total += 250
         for p_, q_ in zip(porder, porder[1:]):                          # numbers in reading order (dfd-viewer test)
             (px_, py_), (qx_, qy_) = place[p_], place[q_]
             if (qy_, qx_) < (py_, px_) and (qx_ < px_ or qy_ < py_): total += 15
@@ -1742,7 +1751,7 @@ def layout_rank(met, pos):
     then labels on other lines and the longest flow (visual.md ranking)."""
     if met is None: return (9e9,)
     copies = sum(1 for x in (pos or {}) if "#" in x)
-    return (met.get("zone_intruders", 0), met["crossings"], met["lines_through_shapes"], met["labels_on_shapes"], met["label_overlaps"],
+    return (met.get("zone_intruders", 0) + met.get("flows_through_zones", 0), met["crossings"], met["lines_through_shapes"], met["labels_on_shapes"], met["label_overlaps"],
             copies, met["labels_on_other_lines"] + met["longest_flow"] / 400)
 
 def _arrange_job(args):
