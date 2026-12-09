@@ -1194,15 +1194,18 @@ TABLE_T = {
     "pt": ("Dicionário de dados", "Nome", "Composição", "Tipo", "Matriz CRUD (processo × depósito)", "Processo",
            "Lista de eventos (rascunho - confirmar)", "Evento / gatilho", "Tipo", "Resposta (processo)", "Saídas",
            "fluxo", "depósito", "externo", "temporal?", "C = cria, R = lê, U = atualiza, D = apaga/arquiva, W = escreve (C ou U: confirmar)",
-           "Nenhum processo apaga ou arquiva {s}: quanto tempo se guardam os dados?", "Nenhum processo usa"),
+           "Nenhum processo apaga ou arquiva {s}: quanto tempo se guardam os dados?", "Nenhum processo usa",
+           "resposta? (a um pedido deste processo: não é um evento)"),
     "en": ("Data dictionary", "Name", "Composition", "Kind", "CRUD matrix (process × store)", "Process",
            "Event list (draft - confirm)", "Event / trigger", "Type", "Response (process)", "Outputs",
            "flow", "store", "external", "temporal?", "C = create, R = read, U = update, D = delete/archive, W = write (C or U: confirm)",
-           "No process deletes or archives {s}: how long is the data kept?", "No process uses"),
+           "No process deletes or archives {s}: how long is the data kept?", "No process uses",
+           "reply? (to this process's own request: not an event)"),
     "ru": ("Словарь данных", "Имя", "Состав", "Тип", "Матрица CRUD (процесс × хранилище)", "Процесс",
            "Список событий (черновик - проверить)", "Событие / триггер", "Тип", "Ответ (процесс)", "Выходы",
            "поток", "хранилище", "внешнее", "по времени?", "C = создаёт, R = читает, U = изменяет, D = удаляет/архивирует, W = пишет (C или U: уточнить)",
-           "Ни один процесс не удаляет и не архивирует {s}: сколько хранятся данные?", "Не используется процессами"),
+           "Ни один процесс не удаляет и не архивирует {s}: сколько хранятся данные?", "Не используется процессами",
+           "ответ? (на запрос этого процесса: не событие)"),
 }
 OP_HINT = [("C", r"\b(new|novo|nova|novos|novas|nov[ыо]|создан|registo novo|inscri)"),
            ("D", r"\b(cancel|delete|remov|apag|elimin|arquiv|archiv|purge|удал|архив|отмен)"),
@@ -1259,7 +1262,10 @@ def to_tables(m):
             outs = "; ".join(f"{f['name']} → {m['entities'][f['to']]}" for f in d0["flows"] if f["from"] == p and f["to"] in m["entities"]) or "—"
             trig = [f for f in d0["flows"] if f["to"] == p and f["from"] in m["entities"]]
             for f in trig:
-                out.append(f"| {m['entities'][f['from']]}: {f['name']} | {t[13]} | {disp_pid(p)} {nm} | {outs} |")
+                asked = any(g["from"] == p and g["to"] == f["from"] for g in d0["flows"])
+                others = {g["from"] for g in trig if g["from"] != f["from"]}
+                typ = t[18] if asked and others else t[13]           # an answer to this process's own request is no event
+                out.append(f"| {m['entities'][f['from']]}: {f['name']} | {typ} | {disp_pid(p)} {nm} | {outs} |")
             if not trig:
                 out.append(f"| ? | {t[14]} | {disp_pid(p)} {nm} | {outs} |")
     return "\n".join(out) + "\n"
@@ -1403,7 +1409,7 @@ def to_stride(m, privacy=False, all_flows=False):
 
 def to_mermaid(m):
     parts = []
-    def mid(x): return re.sub(r"\W", "_", x) if not x[0].isdigit() else "P" + re.sub(r"\W", "_", x)
+    def mid(x): return "n_" + re.sub(r"\W", "_", x)          # prefix: ids like end/style/graph are Mermaid keywords
     def q(s): return s.replace('"', "'")
     for d in m["diagrams"]:
         lines = [f"### {diagram_title(m, d)}", "", "```mermaid", "flowchart LR"]
@@ -2264,6 +2270,7 @@ def main():
             print()
             for d in m["diagrams"]: d.pop("page", None)
             iss = check(m); print_report(m, iss)
+            sys.exit(1 if any(i["severity"] == "error" for i in iss) else 0)
         return
     if a.cmd == "grade":
         import os

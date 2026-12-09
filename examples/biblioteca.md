@@ -2,85 +2,85 @@
 
 ```mermaid
 flowchart LR
-    P0(("Sistema de Gestão da Biblioteca Escolar"))
-    LEI["Leitor"]
-    BIB["Bibliotecário"]
-    DIR["Direção"]
-    LEI -->|"Dados de inscrição"| P0
-    LEI -->|"Pedido de empréstimo"| P0
-    LEI -->|"Devolução"| P0
-    LEI -->|"Pedido de reserva"| P0
-    P0 -->|"Comprovativo de empréstimo"| LEI
-    P0 -->|"Aviso de atraso"| LEI
-    P0 -->|"Aviso de disponibilidade"| LEI
-    BIB -->|"Dados de livro"| P0
-    P0 -->|"Relatório mensal"| DIR
+    n_0(("Sistema de Gestão da Biblioteca Escolar"))
+    n_LEI["Leitor"]
+    n_BIB["Bibliotecário"]
+    n_DIR["Direção"]
+    n_LEI -->|"Dados de inscrição"| n_0
+    n_LEI -->|"Pedido de empréstimo"| n_0
+    n_LEI -->|"Devolução"| n_0
+    n_LEI -->|"Pedido de reserva"| n_0
+    n_0 -->|"Comprovativo de empréstimo"| n_LEI
+    n_0 -->|"Aviso de atraso"| n_LEI
+    n_0 -->|"Aviso de disponibilidade"| n_LEI
+    n_BIB -->|"Dados de livro"| n_0
+    n_0 -->|"Relatório mensal"| n_DIR
 ```
 
 ### DFD Nível 1
 
 ```mermaid
 flowchart LR
-    P1(("1.0 Registar livro"))
-    P2(("2.0 Emprestar livro"))
-    P3(("3.0 Receber devolução"))
-    P4(("4.0 Gerir reservas"))
-    P5(("5.0 Controlar atrasos"))
-    P6(("6.0 Gerar relatório mensal"))
-    P7(("7.0 Inscrever leitor"))
-    BIB["Bibliotecário"]
-    D1[("D1 Livros")]
-    LEI["Leitor"]
-    D2[("D2 Leitores")]
-    D3[("D3 Empréstimos")]
-    D4[("D4 Reservas")]
-    DIR["Direção"]
-    BIB -->|"Dados de livro"| P1
-    P1 -->|"Dados de livro"| D1
-    LEI -->|"Dados de inscrição"| P7
-    P7 -->|"Dados de leitor"| D2
-    LEI -->|"Pedido de empréstimo"| P2
-    D2 -->|"Dados de leitor"| P2
-    D1 -->|"Dados do exemplar"| P2
-    P2 -->|"Empréstimo"| D3
-    P2 -->|"Estado do exemplar"| D1
-    P2 -->|"Comprovativo de empréstimo"| LEI
-    LEI -->|"Devolução"| P3
-    D3 -->|"Empréstimo"| P3
-    P3 -->|"Data de devolução"| D3
-    P3 -->|"Estado do exemplar"| D1
-    P3 -->|"Exemplar disponível"| P4
-    LEI -->|"Pedido de reserva"| P4
-    P4 -->|"Reserva"| D4
-    D4 -->|"Reserva"| P4
-    P4 -->|"Aviso de disponibilidade"| LEI
-    D3 -->|"Empréstimos em curso"| P5
-    D2 -->|"Contacto do leitor"| P5
-    P5 -->|"Aviso de atraso"| LEI
-    D3 -->|"Empréstimos do mês"| P6
-    P6 -->|"Relatório mensal"| DIR
+    n_1(("1.0 Registar livro"))
+    n_2(("2.0 Emprestar livro"))
+    n_3(("3.0 Receber devolução"))
+    n_4(("4.0 Gerir reservas"))
+    n_5(("5.0 Controlar atrasos"))
+    n_6(("6.0 Gerar relatório mensal"))
+    n_7(("7.0 Inscrever leitor"))
+    n_BIB["Bibliotecário"]
+    n_D1[("D1 Livros")]
+    n_LEI["Leitor"]
+    n_D2[("D2 Leitores")]
+    n_D3[("D3 Empréstimos")]
+    n_D4[("D4 Reservas")]
+    n_DIR["Direção"]
+    n_BIB -->|"Dados de livro"| n_1
+    n_1 -->|"Dados de livro"| n_D1
+    n_LEI -->|"Dados de inscrição"| n_7
+    n_7 -->|"Dados de leitor"| n_D2
+    n_LEI -->|"Pedido de empréstimo"| n_2
+    n_D2 -->|"Dados de leitor"| n_2
+    n_D1 -->|"Dados do exemplar"| n_2
+    n_2 -->|"Empréstimo"| n_D3
+    n_2 -->|"Estado do exemplar"| n_D1
+    n_2 -->|"Comprovativo de empréstimo"| n_LEI
+    n_LEI -->|"Devolução"| n_3
+    n_D3 -->|"Empréstimo"| n_3
+    n_3 -->|"Data de devolução"| n_D3
+    n_3 -->|"Estado do exemplar"| n_D1
+    n_3 -->|"Exemplar disponível"| n_4
+    n_LEI -->|"Pedido de reserva"| n_4
+    n_4 -->|"Reserva"| n_D4
+    n_D4 -->|"Reserva"| n_4
+    n_4 -->|"Aviso de disponibilidade"| n_LEI
+    n_D3 -->|"Empréstimos em curso"| n_5
+    n_D2 -->|"Contacto do leitor"| n_5
+    n_5 -->|"Aviso de atraso"| n_LEI
+    n_D3 -->|"Empréstimos do mês"| n_6
+    n_6 -->|"Relatório mensal"| n_DIR
 ```
 
 ### DFD Nível 2 - processo 2.0
 
 ```mermaid
 flowchart LR
-    P2_1(("2.1 Validar leitor"))
-    P2_2(("2.2 Verificar exemplar"))
-    P2_3(("2.3 Registar empréstimo"))
-    LEI["Leitor"]
-    D2[("D2 Leitores")]
-    D1[("D1 Livros")]
-    D3[("D3 Empréstimos")]
-    LEI -->|"Cartão de leitor"| P2_1
-    D2 -->|"Dados de leitor"| P2_1
-    P2_1 -->|"Número de leitor"| P2_3
-    LEI -->|"Cota do livro"| P2_2
-    D1 -->|"Dados do exemplar"| P2_2
-    P2_2 -->|"Exemplar disponível"| P2_3
-    P2_3 -->|"Empréstimo"| D3
-    P2_3 -->|"Estado do exemplar"| D1
-    P2_3 -->|"Comprovativo de empréstimo"| LEI
+    n_2_1(("2.1 Validar leitor"))
+    n_2_2(("2.2 Verificar exemplar"))
+    n_2_3(("2.3 Registar empréstimo"))
+    n_LEI["Leitor"]
+    n_D2[("D2 Leitores")]
+    n_D1[("D1 Livros")]
+    n_D3[("D3 Empréstimos")]
+    n_LEI -->|"Cartão de leitor"| n_2_1
+    n_D2 -->|"Dados de leitor"| n_2_1
+    n_2_1 -->|"Número de leitor"| n_2_3
+    n_LEI -->|"Cota do livro"| n_2_2
+    n_D1 -->|"Dados do exemplar"| n_2_2
+    n_2_2 -->|"Exemplar disponível"| n_2_3
+    n_2_3 -->|"Empréstimo"| n_D3
+    n_2_3 -->|"Estado do exemplar"| n_D1
+    n_2_3 -->|"Comprovativo de empréstimo"| n_LEI
 ```
 
 _Mermaid has no DFD shapes: processes, stores and entities are approximated; the .drawio is the exact drawing._
