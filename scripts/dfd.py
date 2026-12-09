@@ -241,7 +241,7 @@ VAGUE = {"dados", "informacao", "informacoes", "info", "data", "information", "r
 PHYSICAL = re.compile(r" (excel|spreadsheet|folha de calculo|e-?mail|whatsapp|telegram|sms|pdf|word|sql|mysql|postgres|google( sheets| forms| drive)?|"
                       r"onedrive|dropbox|ficheiro|file|papel|paper|printout|impresso|fax|telefone|phone call|api|json|csv|xml|"
                       r"таблица excel|эксель|почта|ватсап|файл|бумаг[аи]) ")
-CONTROL = re.compile(r" (retry|if|else|loop|repeat|next step|go to|goto|se|senao|repetir|tentar novamente|seguinte|"
+CONTROL = re.compile(r"^ se |(?<!para) se .* (entao|:)| (retry|if|else|loop|repeat|next step|go to|goto|senao|caso contrario|repetir|tentar novamente|"
                      r"если|иначе|повторить|цикл) ")
 CLOCK = re.compile(r" (clock|timer|time|calendar|scheduler|cron|relogio|tempo|calendario|temporizador|agendador|"
                    r"часы|таймер|время|календарь|планировщик) ")
