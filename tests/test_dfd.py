@@ -201,12 +201,22 @@ class OwnMethods(unittest.TestCase):
     def test_story_break_is_found(self):
         m = base_model()
         m["stories"] = [{"name": "bad", "flows": ["Devolução", "Comprovativo de empréstimo"]}]
-        rep, _ = dfd.check_stories(m)
+        rep, _, _ = dfd.check_stories(m)
         self.assertTrue(rep[0][1] and "break" in rep[0][1][0])
+
+    def test_story_side_read_outside_step_and_context_level(self):
+        m = base_model()
+        m["stories"] = [
+            {"name": "side read", "flows": ["Cota do livro", "Dados do exemplar", "Exemplar disponível"]},
+            {"name": "outside step", "flows": ["Relatório mensal", "Dados de livro", "Dados de livro"]},
+            {"name": "context level", "flows": ["Pedido de reserva", "Aviso de disponibilidade"]}]
+        rep, _, outside = dfd.check_stories(m)
+        self.assertEqual([p for _, p in rep], [[], [], []])
+        self.assertTrue(outside["outside step"])
 
     def test_examples_stories_pass(self):
         for name in ("biblioteca.json", "webshop.json"):
-            rep, _ = dfd.check_stories(dfd.load(os.path.join(EX, name)))
+            rep, _, _ = dfd.check_stories(dfd.load(os.path.join(EX, name)))
             self.assertTrue(rep and all(not p for _, p in rep), name)
 
     def test_diff_by_names(self):

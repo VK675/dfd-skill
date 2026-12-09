@@ -15,7 +15,7 @@ Methods this skill adds on top of the textbook rules (DeMarco, Yourdon, Gane–S
 
 ## 3. Story replay: real cases must walk through the diagram [RUN `stories`] [ASK]
 **Problem.** A diagram can pass every rule and still fail to support a real case end to end (the classic walkthrough, done by hand rarely).
-**Method.** During elicitation collect 3–6 **stories** in the user's words: one per main event, at least one exception and one time-triggered case ("the reader returns a book someone reserved"). Write each as the list of flow names the case travels through (`"stories"` in the model). `stories` checks that consecutive flows meet at a process or rest in a store, and lists the processes no story passes through.
+**Method.** During elicitation collect 3–6 **stories** in the user's words: one per main event, at least one exception and one time-triggered case ("the reader returns a book someone reserved"). Write each as the list of flow names the case travels through (`"stories"` in the model). `stories` checks that each step leaves where the story is (the process it reached, a store it wrote, or the same process on another level), accepts a store read into the current process as a side input, and treats a step starting at another external entity as an outside step (a note, not a failure). It lists the processes no story passes through. Stories may use flow names of any level.
 **Why.** Stories are how users remember their work (interview research in `research/04-elicitation.md`); events are how analysts structure it. Replaying one through the other catches both missing flows and processes nobody needs.
 **Use.** Ask for the stories in the elicitation (`questions.md` C, H); replay after each draft. A FAIL names the exact break.
 

@@ -1899,31 +1899,52 @@ def lineage(m, target, field=None, max_chains=6):
     return start, result
 
 def check_stories(m):
-    """Own method 'story replay': each story is the list of flow names one real case travels through.
-    Consecutive flows must meet at a process, or rest in a store and continue (write then read)."""
-    flows = flatten(m)
-    by_name = {}
-    for f in flows: by_name.setdefault(norm(f.get("name", "")), []).append(f)
+    """Own method 'story replay': each story lists the flow names one real case travels through, in order.
+    A step continues the story if it leaves where the story is (a process it reached, a store it wrote, or a
+    process inside/around it on another level), if it is a store read into the process the story is at
+    (side input), or if it starts at an external entity (a new outside step: noted, not an error)."""
+    leaf = flatten(m)
+    allf = [dict(f, _d=d) for d in m["diagrams"] for f in d["flows"]]
+    def find(n):
+        hit = [f for f in leaf if norm(f.get("name", "")) == norm(n)]
+        return hit or [f for f in allf if norm(f.get("name", "")) == norm(n)]
+    def same(x, y):
+        if x == y: return True
+        if kind_any(m, x) == kind_any(m, y) == "process": return descends(x, y) or descends(y, x)
+        return False
     report, used = [], set()
     for st in m.get("stories", []):
         names = st.get("flows", [])
-        problems = []
-        for n in names:
-            if norm(n) not in by_name: problems.append(f"'{n}' is not a flow in the model")
-        if not problems:
-            for a_, b_ in zip(names, names[1:]):
-                A, B = by_name[norm(a_)], by_name[norm(b_)]
-                if not any(fa["to"] == fb["from"] for fa in A for fb in B):
-                    ends = ", ".join(sorted({label(m, fa["to"]) for fa in A}))
-                    starts = ", ".join(sorted({label(m, fb["from"]) for fb in B}))
-                    problems.append(f"break between '{a_}' (ends at {ends}) and '{b_}' (starts at {starts})")
-        for n in names: used.add(norm(n))
-        report.append((st.get("name", "?"), problems))
-    touched = {x for f in flows if norm(f.get("name", "")) in used for x in (f["from"], f["to"])
+        problems, notes_ = [], []
+        at, written = set(), set()
+        for k, n in enumerate(names):
+            F = find(n)
+            if not F: problems.append(f"'{n}' is not a flow in the model"); at = set(); continue
+            used.add(norm(n))
+            if k == 0 or not at:
+                at = {f["to"] for f in F}; written |= {f["to"] for f in F if f["to"] in m["stores"]}; continue
+            nxt, ok = set(), False
+            for f in F:
+                if any(same(f["from"], x) for x in at) or f["from"] in written:
+                    ok = True; nxt.add(f["to"])
+                elif f["from"] in m["stores"] and any(same(f["to"], x) for x in at):
+                    ok = True; nxt |= at                                  # side read into the current process
+                elif f["from"] in m["entities"]:
+                    ok = True; nxt.add(f["to"])
+                    notes_.append(f"'{n}' starts at {label(m, f['from'])}: an outside step (fine if the case continues outside the system)")
+            if not ok:
+                ends = ", ".join(sorted({label(m, x) for x in at}))
+                starts = ", ".join(sorted({label(m, f["from"]) for f in F}))
+                problems.append(f"break before '{n}': the story is at {ends}, but '{n}' starts at {starts}")
+                nxt = {f["to"] for f in F}
+            written |= {x for x in nxt if x in m["stores"]}
+            at = nxt
+        report.append((st.get("name", "?"), problems + [] , notes_))
+    touched = {x for f in leaf if norm(f.get("name", "")) in used for x in (f["from"], f["to"])
                if kind_any(m, x) == "process"}
-    leaf = {x for f in flows for x in (f["from"], f["to"]) if kind_any(m, x) == "process"}
-    unused = sorted(label(m, p) for p in leaf - touched)
-    return report, unused
+    leafp = {x for f in leaf for x in (f["from"], f["to"]) if kind_any(m, x) == "process"}
+    unused = sorted(label(m, p) for p in leafp - touched)
+    return [(n_, p_) for n_, p_, _ in report], unused, {n_: nt for n_, _, nt in report}
 
 def diff_models(a, b):
     """Compare two models by names (ids may differ): versions, or a reader's transcription of a picture
@@ -2107,11 +2128,12 @@ def main():
             for c in chains: print("    " + c)
         return
     if a.cmd == "stories":
-        rep, unused = check_stories(m)
+        rep, unused, outside = check_stories(m)
         if not rep: print("no \"stories\" in the model (see references/approaches.md)"); return
         for name, probs in rep:
             print(f"{'OK  ' if not probs else 'FAIL'} {name}")
             for p_ in probs: print("       " + p_)
+            for n_ in outside.get(name, []): print("       note: " + n_)
         if unused: print("\nprocesses no story passes through (add a story for their event, or ask why they exist):\n  " + "\n  ".join(unused))
         sys.exit(1 if any(p for _, p in rep) else 0)
     if a.cmd == "check":
