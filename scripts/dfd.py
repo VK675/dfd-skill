@@ -69,9 +69,23 @@ def disp_pid(pid):
 
 # ----------------------------------------------------------------- model
 
+def _no_dup_keys(pairs):
+    seen = {}
+    for k, v in pairs:
+        if k in seen: raise SystemExit(f"model error: key '{k}' appears twice in the same object (JSON keeps only the last one; "
+                                       f"rename one of them)")
+        seen[k] = v
+    return seen
+
 def load(path):
-    with open(path, encoding="utf-8") as f:
-        m = json.load(f)
+    try:
+        with open(path, encoding="utf-8") as f:
+            m = json.load(f, object_pairs_hook=_no_dup_keys)
+    except FileNotFoundError:
+        raise SystemExit(f"no such file: {path}")
+    except json.JSONDecodeError as e:
+        hint = " (JSON has no // comments: remove them)" if "//" in (e.doc.splitlines()[e.lineno - 1] if e.lineno <= len(e.doc.splitlines()) else "") else ""
+        raise SystemExit(f"{path}: not valid JSON at line {e.lineno}, column {e.colno}: {e.msg}{hint}")
     m.setdefault("entities", {}); m.setdefault("stores", {})
     m.setdefault("dictionary", {}); m.setdefault("diagrams", [])
     for d in m["diagrams"]:
@@ -126,14 +140,47 @@ VERB_EN = {"register", "record", "create", "check", "verify", "validate", "calcu
 
 VAGUE = {"dados", "informacao", "informacoes", "info", "data", "information", "relatorio", "relatorios", "report", "reports",
          "estado", "status", "detalhes", "details", "registo", "registos", "record", "records", "данные", "информация"}
+PHYSICAL = re.compile(r" (excel|spreadsheet|folha de calculo|e-?mail|whatsapp|telegram|sms|pdf|word|sql|mysql|postgres|google( sheets| forms| drive)?|"
+                      r"onedrive|dropbox|ficheiro|file|papel|paper|printout|impresso|fax|telefone|phone call|api|json|csv|xml|"
+                      r"таблица excel|эксель|почта|ватсап|файл|бумаг[аи]) ")
+CONTROL = re.compile(r" (retry|if|else|loop|repeat|next step|go to|goto|se|senao|repetir|tentar novamente|seguinte|"
+                     r"если|иначе|повторить|цикл) ")
+CLOCK = re.compile(r" (clock|timer|time|calendar|scheduler|cron|relogio|tempo|calendario|temporizador|agendador|"
+                   r"часы|таймер|время|календарь|планировщик) ")
 SIGNAL = {"ok", "sim", "nao", "yes", "no", "true", "false", "valido", "valida", "valid", "aceite", "confirmado"}
 NOUNISH = re.compile(r"(tion|sion|ment|ness|ity|ance|ence|ship|ing|er|or|ist|al|s)$")
 
+VERB_EN |= {"monitor", "assess", "filter", "transfer", "enter", "answer", "total", "book", "reserve", "allocate", "approve",
+            "audit", "build", "buy", "close", "compare", "compile", "convert", "copy", "decide", "delete", "dispatch", "distribute",
+            "edit", "evaluate", "export", "import", "forward", "grade", "identify", "inform", "inspect", "invoice", "load",
+            "lend", "list", "mark", "measure", "merge", "move", "open", "pack", "post", "price", "publish", "quote", "rank",
+            "rate", "read", "reconcile", "refund", "reject", "release", "remind", "remove", "renew", "repair", "replace", "request",
+            "reserve", "resolve", "return", "route", "save", "scan", "score", "search", "select", "set", "ship", "sign", "sort",
+            "split", "start", "stop", "submit", "summarise", "summarize", "supply", "test", "train", "transform", "translate",
+            "upload", "download", "verify", "write", "accept", "add", "adjust", "analyse", "analyze", "archive", "assign",
+            "authenticate", "backup", "classify", "clean", "detect", "enrol", "enroll", "estimate", "fetch", "fill", "fulfil",
+            "fulfill", "gather", "hire", "index", "ingest", "keep", "label", "link", "lock", "notify", "obtain", "pick", "predict",
+            "prioritise", "prioritize", "produce", "purge", "register", "restock", "retrain", "sell", "serve", "store", "take",
+            "tag", "trigger", "update", "validate", "welcome", "assemble", "deliver", "plan", "control", "manage", "handle"}
+NOUN_EN = {"payroll", "login", "logon", "logout", "website", "homepage", "dashboard", "database", "backend", "frontend",
+           "inventory", "account", "customer", "user", "data", "information", "system", "module", "portal", "stock"}
+NOUN_PHRASE_END = {"management", "control", "planner", "handling", "processing", "system", "module", "service", "manager",
+                   "tracker", "gateway", "database", "website", "app", "application", "portal", "engine", "subsystem"}
+NOUN_START = {"gestao", "controlo", "controle", "sistema", "modulo", "registo", "cadastro", "processamento",
+              "система", "модуль", "управление", "учет", "учёт", "обработка", "контроль"}
+
 def looks_like_verb(name, lang):
-    w = (name or "").strip().split(" ")[0].lower()
-    if lang == "en": return w in VERB_EN or (len(w) > 2 and not NOUNISH.search(w))
-    if lang == "ru": return bool(re.match(r"^[а-яё]+(ть|ти|ться)$", w))
-    return bool(VERB_PT.match(w))
+    words = [norm(w) for w in (name or "").strip().split() if w]
+    if not words: return False
+    w = words[0]
+    if w in NOUN_START: return False
+    if lang == "en":
+        if len(words) > 1 and words[-1] in NOUN_PHRASE_END: return False      # "Order management", "Route planner"
+        if w in NOUN_EN: return False
+        return w in VERB_EN or (len(w) > 2 and not NOUNISH.search(w) and not re.search(r"(ory|ure|ism|ist|age|ics|y)$", w))
+    if lang == "ru": return bool(re.match(r"^[а-я]+(ть|ти|ться|тись)$", w))
+    if re.search(r"(dor|tor|sor)$", w) and not w.endswith("por"): return False   # Fornecedor, Leitor: agent nouns
+    return bool(re.match(r"^[a-zç]*(ar|er|ir|por)$", w)) and len(w) > 2
 
 # ----------------------------------------------------------------- checks
 
@@ -142,6 +189,9 @@ def descends(q, P):
     return q != "0" if P == "0" else (q == P or q.startswith(P + "."))
 
 DERIVED = re.compile(r"^\s*\*\s*(derived|computed|calculated|calc|generated|calculad[oa]|gerad[oa]|derivad[oa]|вычисл|рассчит|генерир)", re.I)
+
+GENERATED = re.compile(r" (id|no|nr|number|numero|code|codigo|status|estado|state|date|data|timestamp|time|hora|"
+                       r"номер|код|статус|дата|время) ")      # ids, numbers, states, dates: assumed made by the system
 
 def field_leaves(m, name):
     """Elementary fields of a flow or store, via the dictionary. Fields whose entry is only a
@@ -173,7 +223,7 @@ def field_ledger(m, d, mentioned):
             if f["from"] != p: continue
             on = data_name(f, f["to"])
             if not on or norm(on) not in {norm(k) for k in m["dictionary"]}: continue
-            missing = sorted(x for x in field_leaves(m, on) - have if not is_derived(m, x))
+            missing = sorted(x for x in field_leaves(m, on) - have if not is_derived(m, x) and not GENERATED.search(" " + x + " "))
             if missing:
                 out.append((p, on, missing))
     return out
@@ -210,8 +260,13 @@ def check(m):
                         + ("1.0, 2.0, 3.0..." if parent == "0" else f"{parent}.1, {parent}.2..."))
         names = {}
         for p, nm in procs.items():
+            if not nm.strip():
+                add("error", "N06", W, f"process {disp_pid(p)} has no name"); continue
+            if PHYSICAL.search(" " + norm(nm) + " ") and m.get("physical") is not True:
+                add("info", "N09", W, f"process {disp_pid(p)} '{nm}' names a tool or medium: name what is done to the data")
             if len(nm.strip()) <= 4 or norm(nm) in ("sistema", "system", "sistema de informacao", "sistema de informação", "система"):
-                add("info", "N06", W, f"process name '{nm}' says nothing: name what the system does (e.g. 'Sistema de Gestão de Encomendas')")
+                add("info", "N06", W, f"process name '{nm}' says nothing: name what it does with the data "
+                    + {"pt": "(ex.: 'Registar encomenda', 'Sistema de Gestão de Encomendas')", "ru": "(например: 'Оформить заказ')"}.get(lang, "(e.g. 'Register order', 'Order Handling System')"))
             if norm(nm) in names: add("warn", "N03", W, f"two processes share the name '{nm}'")
             names[norm(nm)] = p
             if d["expands"] is not None and not looks_like_verb(nm, lang):
@@ -224,6 +279,22 @@ def check(m):
             if ka is None or kb is None:
                 add("error", "S01", W, f"flow '{nm}' uses unknown id {a if ka is None else b}")
                 continue
+            if a == b:
+                add("error", "R13", W, f"flow '{nm}' goes from {label(m,a)} to itself: a process does not send data to itself "
+                    "(split it into two processes, or the data stays inside)")
+            if d["expands"] is not None and d["expands"] in (a, b):
+                add("error", "R14", W, f"flow '{nm}' touches {disp_pid(d['expands'])}, the process this diagram decomposes: "
+                    "a child diagram shows the parent's inputs and outputs connected to its sub-processes, never the parent itself")
+            for x_, k_ in ((a, ka), (b, kb)):
+                if k_ == "offpage" and d["expands"] not in (None, x_) and depth(x_) > depth(d["expands"]):
+                    add("error", "R15", W, f"flow '{nm}' connects to {disp_pid(x_)}, a sub-process of another process: this page "
+                        f"may only reference processes at its parent's level (e.g. {disp_pid(x_.split('.')[0])}); the detail belongs on that process's own child diagram")
+            if nm and m.get("physical") is not True and PHYSICAL.search(" " + norm(nm) + " "):
+                add("info", "N09", W, f"flow '{nm}' names a medium or tool, not data: in a logical DFD name the data "
+                    "(the content of the e-mail, sheet or message); keep tools for a physical DFD")
+            if nm and CONTROL.search(" " + norm(nm) + " "):
+                add("warn", "N10", W, f"flow '{nm}' looks like control flow (retry, if, loop, next step): a DFD has no order or decisions; "
+                    "show the data, put the rule in the process's minispec")
             if "store" in (ka, kb) and d["expands"] is None:
                 add("error", "R10", W, f"data store '{label(m, a if ka == 'store' else b)}' on the context diagram: stores appear from the first decomposition down")
             pair = {ka, kb}
@@ -255,6 +326,26 @@ def check(m):
             if ins[p] == 0: add("error", "R05", W, f"process {label(m,p)} has outputs but no input (a 'miracle'): where does its data come from?")
             if outs[p] == 0: add("error", "R06", W, f"process {label(m,p)} has inputs but no output (a 'black hole'): what does it produce?")
 
+    # ---- ids and structure across the model
+    owners = {}
+    for x in m["entities"]: owners.setdefault(x, []).append("an entity")
+    for x in m["stores"]: owners.setdefault(x, []).append("a store")
+    for d in m["diagrams"]:
+        for x in d["processes"]:
+            if "a process" not in owners.get(x, []): owners.setdefault(x, []).append("a process")
+    for x, ks in owners.items():
+        if len(ks) > 1: add("error", "S05", "model", f"id '{x}' is both {' and '.join(ks)}: give each element its own id")
+    exp = {}
+    for d in m["diagrams"]:
+        if d["expands"] is not None: exp[d["expands"]] = exp.get(d["expands"], 0) + 1
+    for P, n in exp.items():
+        if n > 1: add("error", "S06", "model", f"{n} diagrams decompose {disp_pid(P)}: one process has one child diagram; merge them")
+    used_ids = {x for d in m["diagrams"] for f in d["flows"] for x in (f["from"], f["to"])}
+    for e, nm in m["entities"].items():
+        if e not in used_ids: add("warn", "R16", "model", f"entity '{nm}' is declared but no flow uses it")
+        if CLOCK.search(" " + norm(nm) + " "):
+            add("warn", "T02", "model", f"entity '{nm}': time is not an external entity (Yourdon, Gane–Sarson). Drop it; the "
+                "time-triggered process reads the stores it needs and the trigger goes in the event list")
     for s, nm in m["stores"].items():
         if s not in store_in and s not in store_out:
             add("warn", "R07", "model", f"store '{nm}' is declared but no flow uses it")
@@ -303,7 +394,9 @@ def check(m):
                 add("info", "D02", "dictionary", f"entry '{k}' is not used by any flow or store (typo, or renamed flow?)")
 
         # ---- field ledger (grey holes the dictionary can prove)
+        decomposed = any(d_["expands"] is not None for d_ in m["diagrams"])
         for d in m["diagrams"]:
+            if d["expands"] is None and decomposed: continue      # the context hides the stores: judge G01 one level down
             for p, on, missing in field_ledger(m, d, mentioned):
                 add("info", "G01", diagram_title(m, d), f"possible grey hole: {label(m, p)} sends '{on}' with "
                     f"{', '.join(missing)}, but none of its inputs carries {'it' if len(missing) == 1 else 'them'} "
@@ -1287,10 +1380,12 @@ def arrange(m, di, copies=None, cols=None, rows=None, iters=40000, seed=7):
     GX, GY = ARRANGE_GRID
     cells = [(c, r) for r in range(rows) for c in range(cols)]
     sz = {x: size(m, d, x) for x in nodes}
-    pairs = []
+    pairs, mult = [], {}
     for f in d["flows"]:
         key = (f["from"], f["to"]) if f["from"] < f["to"] else (f["to"], f["from"])
         if key not in pairs: pairs.append(key)
+        mult[key] = mult.get(key, 0) + 1
+    porder = sorted(d["processes"], key=lambda p: [int(t) for t in re.findall(r"\d+", p)])
     groups = {}
     for x in nodes: groups.setdefault(x.split("#")[0], []).append(x)
 
@@ -1314,7 +1409,8 @@ def arrange(m, di, copies=None, cols=None, rows=None, iters=40000, seed=7):
         for i, (a, b) in enumerate(segs):
             pa, pb = C[a], C[b]
             ln = math.hypot(pa[0] - pb[0], pa[1] - pb[1])
-            total += ln * 0.12 + max(0, ln - 2.2 * GX) * 0.35          # path length is the 2nd readability factor
+            w_ = mult[pairs[i]]                                         # parallel pairs: long ones are hard to label
+            total += ln * 0.12 * w_ + max(0, ln - 2.2 * GX) * 0.35 * w_   # path length is the 2nd readability factor
             for c_, d_ in segs[i + 1:]:
                 if len({a, b, c_, d_}) == 4 and _seg_cross(pa, pb, C[c_], C[d_]):
                     ux1, uy1 = pb[0] - pa[0], pb[1] - pa[1]; ux2, uy2 = C[d_][0] - C[c_][0], C[d_][1] - C[c_][1]
@@ -1328,6 +1424,9 @@ def arrange(m, di, copies=None, cols=None, rows=None, iters=40000, seed=7):
                 c1, c2 = min(c for c, _ in cs), max(c for c, _ in cs); r1, r2 = min(r for _, r in cs), max(r for _, r in cs)
                 for x in nodes:
                     if zmap[x] != zn and c1 <= place[x][0] <= c2 and r1 <= place[x][1] <= r2: total += 400
+        for p_, q_ in zip(porder, porder[1:]):                          # numbers in reading order (dfd-viewer test)
+            (px_, py_), (qx_, qy_) = place[p_], place[q_]
+            if (qy_, qx_) < (py_, px_) and (qx_ < px_ or qy_ < py_): total += 15
         used_copies = {x for s_ in segs for x in s_}
         total += COPY_COST * sum(1 for x in nodes if "#" in x and x in used_copies)   # copies confuse readers
         return total

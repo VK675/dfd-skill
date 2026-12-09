@@ -8,6 +8,9 @@
 | S01 | A flow uses an id that is not an entity, store or process. Typo in the model. |
 | S02 | A flow joins two processes that are both off this diagram. |
 | S03 | A diagram expands a process that no other diagram shows. |
+| S05 | One id is used for two kinds of element (entity and store, store and process...). Every element needs its own id. |
+| S06 | Two diagrams decompose the same process. One process has one child diagram. |
+| (load) | Invalid JSON is reported with line and column (and "remove // comments"); a key repeated in one object (two entities with id `DRV`) is refused, because JSON would silently keep only the last. |
 
 ## Element rules (R)
 | Code | Sev | Meaning | Say to a beginner |
@@ -24,6 +27,10 @@
 | R10 | error | store on the context diagram | "Stores are inside the system; they appear from the next level down." |
 | R11 | warn | >9 processes, or a decomposition into one | "Group related processes / this split adds nothing." |
 | R12 | error | wrong numbering | "Children of 2.0 are 2.1, 2.2…; children of the system are 1.0, 2.0…" |
+| R13 | error | flow from a process to itself | "A process doesn't mail itself. Is this really two steps (two processes), or does the data just stay inside?" |
+| R14 | error | flow touching the process the diagram decomposes | "On the child of 3.0 you are *inside* 3.0: the arrows that touched 3.0 now touch 3.1, 3.2…" |
+| R15 | error | flow to a sub-process of another process (level skip) | "On this page, refer to 3.0; what happens inside 3.0 belongs on 3.0's own diagram." |
+| R16 | warn | entity declared but on no diagram | "Who is this? If they exchange no data with the system, they are not an entity." |
 
 ## Names (N), info level
 | Code | Meaning |
@@ -36,10 +43,15 @@
 | N06 | Process name too vague or an abbreviation ("SI", "Sistema"). |
 | N07 | Flow name is one generic word ("Dados", "Informação", "Relatórios", "Estado"): which data exactly? |
 | N08 | Flow looks like a control signal ("OK", "Sim/Não", "Leitor válido"): pass the data, put the decision in the minispec. |
+| N09 | Name mentions a medium or tool (Excel, e-mail, WhatsApp, PDF, SQL, Google Sheets, file, paper, API...). In a logical DFD name the data; tools belong in a physical DFD. Silence it with `"physical": true` in the model. |
+| N10 | **warn**: flow label looks like control flow (retry, if, else, loop, next step, se, repetir, если, повторить). A DFD has no order or decisions. |
+
+N01 uses a verb lexicon (en, ~250 business verbs), the infinitive endings (pt -ar/-er/-ir/-por, but agent nouns -dor/-tor/-sor are nouns; ru -ть/-ти/-ться) and noun-phrase patterns ("Order management", "Route planner", "Gestão de…", "Обработка…"). It is a heuristic: phrase it as a question. Empty process names are an **error** (N06).
 
 ## Time (T), info level
 | Code | Meaning |
 |---|---|
+| T02 | **warn**: an entity called Clock / Timer / Time / Calendar / Relógio / Таймер... Time is not an external entity in Yourdon or Gane–Sarson: drop it and record the temporal event in the event list. |
 | T01 | A process gets input only from stores. Usually a time-triggered event (end of day, monthly report, reminder): write it in the event list. No "Clock" entity is needed. If it is not time-triggered, something must start it: find the missing input. |
 
 ## Data dictionary (D), info level, only when the model has a dictionary
@@ -54,7 +66,7 @@
 
 | Code | Meaning |
 |---|---|
-| G01 | A process sends a flow whose dictionary entry contains an elementary field that none of its inputs carries (input flows, stores it reads, expanded through the dictionary). A possible **grey hole**: the field comes from nowhere. Fix: add the input or store read that brings it, or, if the process computes it (total, due date, count), define the field as `"* calculated: ... *"` (also `* computed *`, `* calculado *`, `* вычисляется *`). Runs only for processes whose inputs **and** the output are all defined in the dictionary, so a missing dictionary never causes it; on the context diagram the system's memory is hidden, so read G01 there as "which input brings this, or is it calculated?". |
+| G01 | A process sends a flow whose dictionary entry contains an elementary field that none of its inputs carries (input flows, stores it reads, expanded through the dictionary). A possible **grey hole**: the field comes from nowhere. Fix: add the input or store read that brings it, or, if the process computes it (total, due date, count), define the field as `"* calculated: ... *"` (also `* computed *`, `* calculado *`, `* вычисляется *`). Runs only for processes whose inputs **and** the output are all defined in the dictionary, so a missing dictionary never causes it. Skipped on the context diagram when a decomposition exists (the context hides the stores). Fields that look system-made (id, number, code, status, date, time, and pt/ru equivalents) are assumed generated. |
 
 ## Balancing (B)
 | Code | Sev | Meaning | Fix |

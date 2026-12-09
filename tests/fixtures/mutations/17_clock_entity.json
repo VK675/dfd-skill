@@ -1,0 +1,150 @@
+{
+ "system": "Parcel Depot System",
+ "lang": "en",
+ "levels": "context-then-0",
+ "notation": "yourdon",
+ "entities": {
+  "SHP": "Shipper",
+  "DRV": "Driver",
+  "RCP": "Recipient",
+  "CLK": "Clock"
+ },
+ "stores": {
+  "D1": "Parcels",
+  "D2": "Routes"
+ },
+ "dictionary": {
+  "Pickup request": "Shipper id + Address + Parcel size",
+  "Delivery list": "Route id + {Parcel id + Address}",
+  "Delivery outcome": "Parcel id + Status + Signature",
+  "Tracking notice": "Parcel id + Status",
+  "Parcels": "{Parcel id + Shipper id + Address + Parcel size + Status}",
+  "Routes": "{Route id + Driver id + Parcel id}",
+  "Parcel record": "Parcels",
+  "Route": "Routes"
+ },
+ "diagrams": [
+  {
+   "expands": null,
+   "processes": {
+    "0": "Parcel Depot System"
+   },
+   "flows": [
+    [
+     "SHP",
+     "0",
+     "Pickup request"
+    ],
+    [
+     "0",
+     "DRV",
+     "Delivery list"
+    ],
+    [
+     "DRV",
+     "0",
+     "Delivery outcome"
+    ],
+    [
+     "0",
+     "RCP",
+     "Tracking notice"
+    ],
+    [
+     "CLK",
+     "0",
+     "Time"
+    ]
+   ]
+  },
+  {
+   "expands": "0",
+   "processes": {
+    "1": "Register parcel",
+    "2": "Plan route",
+    "3": "Record delivery"
+   },
+   "flows": [
+    [
+     "SHP",
+     "1",
+     "Pickup request"
+    ],
+    [
+     "1",
+     "D1",
+     "Parcel record"
+    ],
+    [
+     "D1",
+     "2",
+     "Parcel record"
+    ],
+    [
+     "2",
+     "D2",
+     "Route"
+    ],
+    [
+     "D2",
+     "2",
+     "Route"
+    ],
+    [
+     "2",
+     "DRV",
+     "Delivery list"
+    ],
+    [
+     "DRV",
+     "3",
+     "Delivery outcome"
+    ],
+    [
+     "3",
+     "D1",
+     "Delivery outcome"
+    ],
+    [
+     "3",
+     "RCP",
+     "Tracking notice"
+    ],
+    [
+     "CLK",
+     "2",
+     "Time"
+    ]
+   ]
+  },
+  {
+   "expands": "3",
+   "processes": {
+    "3.1": "Validate outcome",
+    "3.2": "Notify recipient"
+   },
+   "flows": [
+    [
+     "DRV",
+     "3.1",
+     "Delivery outcome"
+    ],
+    [
+     "3.1",
+     "D1",
+     "Delivery outcome"
+    ],
+    [
+     "3.1",
+     "3.2",
+     "Tracking notice"
+    ],
+    [
+     "3.2",
+     "RCP",
+     "Tracking notice"
+    ]
+   ]
+  }
+ ]
+}

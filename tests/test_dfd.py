@@ -216,6 +216,37 @@ class OwnMethods(unittest.TestCase):
         self.assertEqual(len(r["flows_only_in_first"]), 1)
         self.assertLess(r["flow_recall"], 1)
 
+MUT = os.path.join(FIX, "mutations")
+EXPECT = {  # planted mistake -> the code that must report it (mutations written by the independent critic, round 1)
+    "01_entity_to_entity": "R01", "02_store_to_store": "R03", "03_entity_to_store": "R02", "04_unnamed_proc_entity": "R04",
+    "05_black_hole": "R06", "06_miracle": "R05", "07_write_only_store": "R08", "08_unbalanced_child_renamed": "B01",
+    "09_unbalanced_child_missing_output": "B01", "10_context_with_store": "R10", "11_process_noun_inventory": "N01",
+    "12_process_noun_route_planner": "N01", "13_process_noun_order_management": "N01", "14_twelve_processes": "R11",
+    "15_flow_named_data": "N07", "16_physical_names": "N09", "17_clock_entity": "T02", "18_grey_hole_by_dictionary": "G01",
+    "20_id_both_entity_and_store": "S05", "21_self_loop": "R13", "22_flow_to_own_parent": "R14",
+    "23_ref_parent_0_on_level0": "R14", "24_wrong_numbering": "R12", "25_duplicate_process_names": "N03",
+    "26_control_flag_ok": "N08", "27_verb_flow_name": "N02", "28_unused_entity": "R16", "29_expands_missing": "S03",
+    "30_two_decompositions_of_3": "S06", "31_new_entity_on_child": "B02", "32_cross_level_offpage": "R15",
+    "33_reversed_direction_child": "B01", "34_parent_store_missing_on_child": "B04", "35_bundle_label": "N05",
+    "36_flowchart_loop_flows": "N10", "37_empty_process_name": "N06", "38_unknown_id": "S01",
+    "39_store_on_child_used_elsewhere_not_on_parent": "B05", "40_entity_name_as_process_name": "N01",
+}
+
+class Mutations(unittest.TestCase):
+    def test_base_is_clean(self):
+        bad = [c for c in codes(dfd.load(os.path.join(MUT, "base.json"))) if c[0] != "info"]
+        self.assertEqual(bad, [])
+
+    def test_every_planted_mistake_is_reported(self):
+        for name, code in EXPECT.items():
+            with self.subTest(name):
+                got = {c for _, c in codes(dfd.load(os.path.join(MUT, name + ".json")))}
+                self.assertIn(code, got)
+
+    def test_duplicate_json_key_is_refused(self):
+        with self.assertRaises(SystemExit):
+            dfd.load(os.path.join(MUT, "19_dup_entity_id_jsonkey.json"))
+
 class Outputs(unittest.TestCase):
     def test_cli_outputs(self):
         with tempfile.TemporaryDirectory() as t:
