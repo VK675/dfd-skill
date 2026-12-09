@@ -1417,6 +1417,13 @@ def import_drawio(paths):
                 st_ = cells[cid].get("style") or ""
                 gane_votes += 1 if ("rounded=1" in st_ and "ellipse" not in st_) else (-1 if "ellipse" in st_ else 0)
                 mm = PID.match(v)
+                own = (style_val(st_, "dfdId") or "").split("#")[0]
+                if own:                                   # written by dfd.py: the id is exact, the name follows it
+                    first, _, rest = v.partition("\n")
+                    nm = re.sub(r"\s+", " ", rest if first.strip() in (own, disp_pid(own)) and rest else v).strip()
+                    d["processes"][own] = nm or "(no name)"
+                    idmap[cid] = own
+                    continue
                 if mm and mm.group(2):
                     pid, nm = mm.group(1), re.sub(r"\s+", " ", mm.group(2)).strip()
                     if pid.endswith(".0"): pid = pid[:-2]
@@ -1428,8 +1435,13 @@ def import_drawio(paths):
                 d["processes"][pid] = nm or "(no name)"
                 idmap[cid] = pid
             elif k == "store":
+                own = (style_val(cells[cid].get("style"), "dfdId") or "").split("#")[0]
                 mm = re.match(r"^\s*(D\d+|DS\d+|M\d+|T\d+)\s*[|:\-–]?\s*(.*)$", v1, re.I)
                 sid, nm = (mm.group(1).upper(), mm.group(2)) if mm else (None, v1)
+                if own:
+                    sid = own
+                    nm = re.sub(r"^\s*" + re.escape(own) + r"\s*\|?\s*", "", v1)
+                nm = re.sub(r"\s*\*$", "", nm)
                 key = norm(nm)
                 if key not in store_by_name:
                     sid = sid or (style_val(cells[cid].get("style"), "dfdId") or "").split("#")[0] or f"D{len(m['stores'])+1}"
@@ -1445,7 +1457,7 @@ def import_drawio(paths):
                     eid = want if want and want not in m["entities"] and want not in m["stores"] else "E" + str(len(m["entities"]) + 1)
                     ent_by_name[key] = eid; m["entities"][eid] = v1
                 idmap[cid] = ent_by_name[key]
-        if len(d["processes"]) == 1 and pi == 0 and "0" not in d["processes"]:
+        if len(d["processes"]) == 1 and pi == 0 and "0" not in d["processes"] and not meta_found.get("profile"):
             (old, nm), = d["processes"].items()
             d["processes"] = {"0": nm}; idmap = {k: ("0" if v == old else v) for k, v in idmap.items()}
         if list(d["processes"]) == ["0"]:

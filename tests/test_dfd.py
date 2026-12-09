@@ -263,6 +263,15 @@ class RoundTrip(unittest.TestCase):
             self.assertEqual([c for c in codes(m) if c[0] == "error"], [])
             self.assertEqual(dfd.diff_models(src, m)["flow_recall"], 1.0)
 
+    def test_threat_model_round_trip_keeps_free_ids(self):
+        src = dfd.load(os.path.join(FIX, "eng_flat.json"))
+        with tempfile.TemporaryDirectory() as t:
+            path = os.path.join(t, "f.drawio")
+            with open(path, "w", encoding="utf-8") as f: f.write(dfd.to_drawio(src))
+            m, _ = dfd.import_drawio([path])
+        self.assertEqual(m["diagrams"][0]["processes"], src["diagrams"][0]["processes"])
+        self.assertEqual(dfd.diff_models(src, m)["flow_recall"], 1.0)
+
     def test_sync_reads_moved_shape(self):
         with tempfile.TemporaryDirectory() as t:
             raw = json.load(open(os.path.join(EX, "webshop.json"), encoding="utf-8"))
