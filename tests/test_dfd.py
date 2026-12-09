@@ -314,6 +314,22 @@ class Engineer(unittest.TestCase):
         f.pop("accepted_risk")
         self.assertIn(("error", "E02"), codes(m))
 
+    def test_ai_agent_taint_path_and_llm_candidates(self):
+        m = dfd.load(os.path.join(EX, "support_agent.json"))
+        self.assertIn(("warn", "E04"), codes(m))
+        txt = dfd.to_stride(m)
+        for k in ("LLM01 direct prompt injection from Customer", "LLM06 excessive agency", "provider retention", "LLM08"):
+            self.assertIn(k, txt)
+        for f in m["diagrams"][0]["flows"]:
+            if f["name"] == "Plan change request": f["human_approval"] = True
+        self.assertNotIn(("warn", "E04"), codes(m))
+
+    def test_all_flows_lists_internal_flows(self):
+        m = dfd.load(os.path.join(EX, "support_agent.json"))
+        row = "Answer customer → Change billing plan: Plan change request"
+        self.assertNotIn(row, dfd.to_stride(m))
+        self.assertIn(row, dfd.to_stride(m, all_flows=True))
+
     def test_stride_uses_inherited_zone_and_gives_candidates(self):
         txt = dfd.to_stride(dfd.load(os.path.join(EX, "webshop.json")))
         self.assertIn("| 2.0 Take order | process | Shop backend |", txt)

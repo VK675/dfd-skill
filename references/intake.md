@@ -50,6 +50,9 @@
 | E7 | What is out of scope (shared platform, identity provider, cloud provider internals)? | shared platforms as external entities |
 | E8 | What are the crown jewels (the data or function whose loss hurts most), and who is the attacker: outsider, malicious tenant/customer, insider, compromised dependency? | customer PII and payments; outsider + compromised dependency | prioritises STRIDE rows |
 | E9 | Does an LLM, agent or ML model sit in a data path? Where do prompts, retrieved documents, tool outputs and training data come from, and what can its output trigger? | ask whenever "AI", "model" or "agent" appears | new trust boundaries: prompt injection, poisoning, excessive agency (OWASP LLM Top 10) |
+| E13 | (if E9) Which tools can the agent call, under which identity, and which of them change data or send messages? Does any write run without a person approving it? | read-only tools; writes need approval | LLM06 excessive agency; `human_approval` flags |
+| E14 | (if E9) Who provides the model? Does the provider keep prompts (zero-retention, DPA, region)? | assume it keeps them 30 days | LLM02, LLM03, GDPR transfers |
+| E15 | (if E9) Which content reaches the model's context: user text, retrieved documents (who can write them?), tool output, e-mails? | everything listed is untrusted | indirect-injection boundaries, `retrieval` stores |
 | E10 | Is there an existing threat model or DFD to update? What changed since: new service, third party, data class, boundary? | start fresh | delta modelling; `dfd.py diff old.json new.json` |
 | E11 | Where do findings go (Jira, GitHub issues) and who owns each? | GitHub issues, owner = service owner | a session is done only when work items exist (Microsoft SDL) |
 | E12 | Which jurisdictions and regulations apply (GDPR, HIPAA, PCI DSS, data residency)? | GDPR if EU users | classification tags, which crossings matter, art. 30 / PCI 1.2.4 views |

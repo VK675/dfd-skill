@@ -1,0 +1,204 @@
+{
+  "system": "Support assistant",
+  "lang": "en",
+  "notation": "gane-sarson",
+  "profile": "threat-model",
+  "entities": {
+    "CUS": "Customer",
+    "LLMP": "LLM provider",
+    "STAFF": "Support staff"
+  },
+  "stores": {
+    "KB": "Help articles",
+    "BILL": "Billing accounts",
+    "LOG": "Audit log"
+  },
+  "ai": {
+    "agent": "agent",
+    "LLMP": "llm",
+    "KB": "retrieval"
+  },
+  "boundaries": [
+    {
+      "name": "Internet (untrusted)",
+      "members": [
+        "CUS"
+      ]
+    },
+    {
+      "name": "Support platform",
+      "members": [
+        "agent",
+        "search",
+        "billing",
+        "KB",
+        "BILL",
+        "LOG",
+        "publish",
+        "review"
+      ]
+    },
+    {
+      "name": "AI vendor",
+      "members": [
+        "LLMP"
+      ]
+    },
+    {
+      "name": "Staff network",
+      "members": [
+        "STAFF"
+      ]
+    }
+  ],
+  "diagrams": [
+    {
+      "expands": "0",
+      "processes": {
+        "agent": "Answer customer",
+        "search": "Search help articles",
+        "billing": "Change billing plan",
+        "publish": "Publish help article",
+        "review": "Review audit trail"
+      },
+      "flows": [
+        {
+          "from": "CUS",
+          "to": "agent",
+          "name": "Chat message",
+          "data": "PII",
+          "protocol": "HTTPS",
+          "auth": "session"
+        },
+        {
+          "from": "agent",
+          "to": "CUS",
+          "name": "Answer",
+          "protocol": "HTTPS"
+        },
+        {
+          "from": "agent",
+          "to": "search",
+          "name": "Search query"
+        },
+        {
+          "from": "KB",
+          "to": "search",
+          "name": "Matching articles"
+        },
+        {
+          "from": "search",
+          "to": "agent",
+          "name": "Retrieved context"
+        },
+        {
+          "from": "agent",
+          "to": "LLMP",
+          "name": "Prompt",
+          "data": "PII",
+          "protocol": "HTTPS",
+          "auth": "API key"
+        },
+        {
+          "from": "LLMP",
+          "to": "agent",
+          "name": "Completion",
+          "protocol": "HTTPS"
+        },
+        {
+          "from": "agent",
+          "to": "billing",
+          "name": "Plan change request"
+        },
+        {
+          "from": "BILL",
+          "to": "billing",
+          "name": "Current plan"
+        },
+        {
+          "from": "billing",
+          "to": "BILL",
+          "name": "New plan",
+          "op": "U"
+        },
+        {
+          "from": "billing",
+          "to": "LOG",
+          "name": "Change record",
+          "op": "C"
+        },
+        {
+          "from": "STAFF",
+          "to": "publish",
+          "name": "Article",
+          "protocol": "HTTPS",
+          "auth": "SSO"
+        },
+        {
+          "from": "publish",
+          "to": "KB",
+          "name": "Published article",
+          "op": "C"
+        },
+        {
+          "from": "LOG",
+          "to": "review",
+          "name": "Change records"
+        },
+        {
+          "from": "review",
+          "to": "STAFF",
+          "name": "Audit trail",
+          "protocol": "HTTPS",
+          "auth": "SSO"
+        }
+      ],
+      "positions": {
+        "agent": [
+          445,
+          355
+        ],
+        "search": [
+          445,
+          565
+        ],
+        "billing": [
+          765,
+          355
+        ],
+        "publish": [
+          1085,
+          775
+        ],
+        "review": [
+          1085,
+          565
+        ],
+        "CUS": [
+          450,
+          160
+        ],
+        "KB": [
+          740,
+          803
+        ],
+        "LLMP": [
+          130,
+          370
+        ],
+        "BILL": [
+          740,
+          593
+        ],
+        "LOG": [
+          1060,
+          383
+        ],
+        "STAFF": [
+          1410,
+          580
+        ]
+      }
+    }
+  ]
+}

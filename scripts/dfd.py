@@ -145,7 +145,8 @@ def zone_of(m, x):
 
 def label(m, x):
     for d in m["diagrams"]:
-        if x in d["processes"]: return disp_pid(x) + " " + d["processes"][x]
+        if x in d["processes"]:
+            return (disp_pid(x) + " " if re.fullmatch(r"P?\d+(\.\d+)*", disp_pid(x)) else "") + d["processes"][x]
     return m["entities"].get(x) or m["stores"].get(x) or x
 
 def components(m, name, seen=None):
@@ -393,6 +394,16 @@ def check(m):
                             and cf.get("data") != pf.get("data"):
                         add("warn", "E03", diagram_title(m, d), f"'{cf.get('name')}' refines '{pf.get('name')}' ({pf['data']}) but is "
                             f"classified {cf.get('data') or 'not at all'}: a child flow keeps its parent's data class")
+
+    grouped = {}
+    for ag, w, src, path in untrusted_writes(m) if m.get("ai") else []:
+        grouped.setdefault((ag, w["to"], w.get("name")), []).append(f"{label(m, src)} ({' → '.join(path)})")
+    for (ag, tgt, wn), srcs in grouped.items():
+        add("warn", "E04", "model", f"agent {label(m, ag)} sends '{wn}' to {label(m, tgt)}, which changes data, and content from "
+            f"{'; '.join(srcs)} reaches the agent with no validation or human approval on the way (prompt injection → excessive "
+            "agency): mark the step that checks it (\"validated\" / \"human_approval\") or narrow the agent's permissions")
+    for x, k in (m.get("ai") or {}).items():
+        if k not in AI_KINDS: add("error", "S07", "model", f"\"ai\": '{x}' has kind '{k}'; use one of {', '.join(AI_KINDS)}")
 
     # ---- ids and structure across the model
     owners = {}
@@ -764,7 +775,8 @@ def flow_tags(f):
     if f.get("encrypted") is False: tags.append("plaintext")
     return tags
 
-FLOW_ATTRS = (("data", "dfdData"), ("protocol", "dfdProtocol"), ("auth", "dfdAuth"), ("accepted_risk", "dfdRisk"))
+FLOW_ATTRS = (("data", "dfdData"), ("protocol", "dfdProtocol"), ("auth", "dfdAuth"), ("accepted_risk", "dfdRisk"),
+              ("validated", "dfdValidated"), ("human_approval", "dfdHuman"))
 
 def flow_attr_style(f):
     out = "".join(f"{k}={urllib.parse.quote(str(f[a]), safe='')};" for a, k in FLOW_ATTRS if f.get(a))
@@ -1023,7 +1035,7 @@ def to_drawio(m):
         copies = any("#" in x for x in pos)
         meta = []
         if di == 0:                                   # hidden: dictionary, stories, rules, system name (lossless import)
-            keep = {k: m[k] for k in ("system", "dictionary", "stories", "rules", "profile", "physical") if m.get(k)}
+            keep = {k: m[k] for k in ("system", "dictionary", "stories", "rules", "profile", "physical", "ai") if m.get(k)}
             keep["lang"], keep["levels"], keep["notation"] = m.get("lang", "pt"), m.get("levels", "context-is-0"), m.get("notation", "yourdon")
             meta = [f'<mxCell id="dfd_meta" value="{xesc(json.dumps(keep, ensure_ascii=False), {chr(34): "&quot;"})}" '
                     'style="dfdMeta=1;text;html=0;" vertex="1" parent="1" visible="0">'
@@ -1093,7 +1105,7 @@ def to_drawio(m):
             crossing_ = any(crosses(m, f) for f in d["flows"])
             cells += legend_cells(m, round(right + 60), 90, copies, notation, kinds_, zones_, crossing_)
             stamp = m.get("version") or ""
-            foot = " · ".join(x for x in (m.get("system", ""), title, stamp) if x)
+            foot = " · ".join(dict.fromkeys(x for x in (m.get("system", ""), title, stamp) if x))
             cells.append(f'<mxCell id="foot" value="{xesc(foot)}" style="dfdLegend=1;text;html=1;align=left;fontSize=10;fontColor=#777777;" '
                          f'vertex="1" parent="1"><mxGeometry x="40" y="{round(bottom + 30)}" width="700" height="18" as="geometry"/></mxCell>')
         if copies and not m.get("legend", True):
@@ -1214,7 +1226,73 @@ def threat_candidates(m, f):
     t.append("D: what if it stops or floods?")
     return "; ".join(t)
 
-def to_stride(m, privacy=False):
+AI_KINDS = ("llm", "agent", "retrieval")
+
+def ai_kind(m, x):
+    return (m.get("ai") or {}).get(base(x))
+
+def ai_candidates(m, x):
+    """OWASP Top 10 for LLM Applications (2025) starting points for an element marked in "ai"."""
+    k = ai_kind(m, x)
+    if not k: return ""
+    fl = flatten(m)
+    ins = [f for f in fl if f["to"] == x]; outs = [f for f in fl if f["from"] == x]
+    t = []
+    if k == "llm" and kind_any(m, x) == "entity":                      # an outside model provider
+        sent = sorted({str(f["data"]) for f in fl if f["to"] == x and f.get("data")})
+        t = ["LLM03 supply chain (model/provider)", "provider retention of prompts (zero-retention? DPA? region?)"]
+        if sent: t.append("LLM02 " + ", ".join(sent) + " sent to the provider - minimised? redacted?")
+        t.append("LLM10 unbounded consumption (cost, rate limits)")
+        return "; ".join(t)
+    if k in ("llm", "agent"):
+        people = sorted({label(m, f["from"]) for f in ins if kind_any(m, f["from"]) == "entity" and not ai_kind(m, f["from"])})
+        if people: t.append("LLM01 direct prompt injection from " + ", ".join(people))
+        if any(kind_any(m, f["from"]) in ("store", "process") or ai_kind(m, f["from"]) for f in ins):
+            t.append("LLM01 indirect injection through retrieved/tool/model content")
+        if any(f.get("data") for f in ins): t.append("LLM02 sensitive data in prompts/outputs (" + ", ".join(sorted({str(f['data']) for f in ins if f.get('data')})) + ")")
+        if any(kind_any(m, f["to"]) in ("process", "store") for f in outs): t.append("LLM05 improper output handling: model output used downstream unchecked")
+        t += ["LLM07 system prompt leakage", "LLM10 unbounded consumption (cost, rate limits)"]
+        readers = sorted({label(m, f["to"]) for f in outs if kind_any(m, f["to"]) == "entity" and not ai_kind(m, f["to"])})
+        if readers: t.append("LLM09 misinformation reaching " + ", ".join(readers))
+    if k == "agent":
+        w = [f for f in outs if ai_kind(m, f["to"]) is None and (kind_any(m, f["to"]) == "store" or kind_any(m, f["to"]) == "process"
+             and any(g["from"] == f["to"] and kind_any(m, g["to"]) in ("store", "entity") for g in fl))]
+        if w: t.append("LLM06 excessive agency: writes/calls " + ", ".join(sorted({label(m, f['to']) for f in w})) + " - least privilege? human approval?")
+    if k == "llm" and kind_any(m, x) == "entity":
+        t += ["LLM03 supply chain (model/provider)", "provider retention of prompts (zero-retention? DPA? region?)"]
+    if k == "retrieval":
+        t += ["LLM08 vector/embedding weaknesses (access control per document, inversion)"]
+        if any(kind_any(m, f["from"]) == "entity" or ai_kind(m, f["from"]) for f in ins): t.append("LLM04 poisoning: who can write what gets retrieved?")
+    return "; ".join(t)
+
+def untrusted_writes(m):
+    """Own check (taint path): content from an external entity reaches an agent that writes a store or calls a
+    process, with no flow on the way marked "human_approval" or "validated". Returns (agent, target, source, path)."""
+    fl = flatten(m)
+    agents = [x for x, k in (m.get("ai") or {}).items() if k == "agent"]
+    out = []
+    for ag in agents:
+        def side_effect(x):                               # a store, or a tool process that changes a store / tells someone
+            if kind_any(m, x) == "store": return True
+            return kind_any(m, x) == "process" and any(g["from"] == x and kind_any(m, g["to"]) in ("store", "entity") for g in fl)
+        writes = [f for f in fl if f["from"] == ag and side_effect(f["to"]) and not f.get("human_approval") and ai_kind(m, f["to"]) is None]
+        if not writes: continue
+        # walk backwards from the agent to entities, stopping at flows marked validated / human_approval
+        seen, stack, srcs = set(), [(ag, [])], {}
+        while stack:
+            node, path = stack.pop()
+            for f in fl:
+                if f["to"] != node or f.get("validated") or f.get("human_approval"): continue
+                src = f["from"]
+                if kind_any(m, src) == "entity":
+                    srcs.setdefault(src, [f.get("name", "")] + path)
+                elif src not in seen and len(path) < 6:
+                    seen.add(src); stack.append((src, [f.get("name", "")] + path))
+        for src, path in srcs.items():
+            for w in writes: out.append((ag, w, src, path))
+    return out
+
+def to_stride(m, privacy=False, all_flows=False):
     """Threat-model worksheet: every leaf element + every leaf flow crossing a trust boundary, with candidate threats."""
     cats = LINDDUN if privacy else STRIDE
     head = "LINDDUN to consider" if privacy else "STRIDE to consider"
@@ -1226,23 +1304,34 @@ def to_stride(m, privacy=False):
     for e, n in m["entities"].items():
         i += 1
         thr = "" if has_log or privacy else "R: no audit-log store - can their actions be proven later?"
+        if ai_kind(m, e) and not privacy: thr = "; ".join(x for x in (thr, ai_candidates(m, e)) if x)
         out.append(f"| {i} | {n} | entity | {zone_of(m, e) or '-'} | | {cats['entity']} | {thr} | | |")
     expanded = {d["expands"] for d in m["diagrams"] if d["expands"] is not None}
     for d in m["diagrams"]:
         for p, n in d["processes"].items():
             if p in expanded: continue
-            i += 1; out.append(f"| {i} | {disp_pid(p)} {n} | process | {zone_of(m, p) or '-'} | | {cats['process']} | | | |")
+            i += 1
+            ai_ = ai_candidates(m, p) if not privacy else ""
+            out.append(f"| {i} | {label(m, p)}{' (' + ai_kind(m, p) + ')' if ai_kind(m, p) else ''} | process | {zone_of(m, p) or '-'} | | {cats['process']} | {ai_} | | |")
     for s_, n in m["stores"].items():
         i += 1
         c_ = ", ".join(sorted(cls.get(s_, ())))
         thr = f"I/T: {c_} at rest - encrypted? who can read it? backups?" if c_ else ""
+        if ai_kind(m, s_) and not privacy: thr = "; ".join(x for x in (thr, ai_candidates(m, s_)) if x)
         out.append(f"| {i} | {s_} {n} | store | {zone_of(m, s_) or '-'} | {c_} | {cats['store']} | {thr} | | |")
     for f in flatten(m):
-        if not crosses(m, f): continue
+        if not crosses(m, f) and not all_flows: continue
         i += 1
-        out.append(f"| {i} | {label(m, f['from'])} → {label(m, f['to'])}: {flow_text(f, ' ')} | flow (crosses boundary) | "
+        out.append(f"| {i} | {label(m, f['from'])} → {label(m, f['to'])}: {flow_text(f, ' ')} | flow{' (crosses boundary)' if crosses(m, f) else ''} | "
                    f"{zone_of(m, f['from']) or '-'} → {zone_of(m, f['to']) or '-'} | {f.get('data', '')} | {cats['flow']} | "
                    f"{threat_candidates(m, f) if not privacy else ''} | | |")
+    tp = {}
+    for ag, w, src, path in untrusted_writes(m):
+        tp.setdefault((ag, w["to"], w.get("name")), []).append(f"{label(m, src)} → " + " → ".join(path))
+    for (ag, tgt, wn), paths in tp.items():
+        out.append(f"\nTaint paths to agent {label(m, ag)}, which sends '{wn}' to {label(m, tgt)} (LLM01 + LLM06 together):\n"
+                   + "\n".join(f"- {p_}" for p_ in paths)
+                   + "\nAdd validation or human approval on the way (mark the flow \"validated\" / \"human_approval\") or narrow the agent's permissions.")
     if not m.get("boundaries"):
         out.append("\nNo trust boundaries declared: add \"boundaries\" to the model to list the flows that cross them.")
     if privacy:
@@ -2029,6 +2118,7 @@ def main():
     tb = sub.add_parser("tables"); tb.add_argument("model"); tb.add_argument("-o", "--out")
     sr = sub.add_parser("stride"); sr.add_argument("model"); sr.add_argument("-o", "--out")
     sr.add_argument("--privacy", action="store_true", help="LINDDUN privacy categories instead of STRIDE")
+    sr.add_argument("--all-flows", action="store_true", help="also list flows inside one zone, not only boundary crossings")
     mt = sub.add_parser("metrics"); mt.add_argument("model")
     orp = sub.add_parser("orient"); orp.add_argument("model"); orp.add_argument("--diagram", type=int, required=True)
     ar = sub.add_parser("arrange"); ar.add_argument("model"); ar.add_argument("--diagram", type=int, required=True)
@@ -2187,7 +2277,7 @@ def main():
             print(f"positions written into {a.model}")
         return
     if a.cmd in ("tables", "stride"):
-        txt = to_tables(m) if a.cmd == "tables" else to_stride(m, privacy=a.privacy)
+        txt = to_tables(m) if a.cmd == "tables" else to_stride(m, privacy=a.privacy, all_flows=a.all_flows)
         if a.out:
             with open(a.out, "w", encoding="utf-8") as f: f.write(txt)
             print(f"wrote {a.out}")

@@ -68,6 +68,8 @@ N01 uses a verb lexicon (en, ~250 business verbs), the infinitive endings (pt -a
 |---|---|---|
 | E01 | warn | A flow crosses a trust boundary with neither `protocol` nor `auth`: how is it carried, and who proves who they are? |
 | E02 | error (info with `accepted_risk`) | A flow with a data class (`data`) crosses a boundary with `"encrypted": false`. Encrypt in transit or record the accepted risk, owner and review date. |
+| E04 | warn | Taint path (own check): content from an external entity, a model provider or a retrieval store reaches an `agent` that sends data to a store or to a tool process that changes data, with no flow on the way marked `validated` or `human_approval`. Prompt injection (LLM01) turning into excessive agency (LLM06). |
+| S07 | error | An `"ai"` entry uses a kind other than `llm`, `agent`, `retrieval`. |
 | E03 | warn | A child flow refines a classified parent flow but has a different (or no) class: classification must survive decomposition. |
 
 ## Field ledger (G), info level, own method
