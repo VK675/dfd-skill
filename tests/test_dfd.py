@@ -140,6 +140,9 @@ class ManualLayout(unittest.TestCase):
             dfd.to_drawio(m)
 
 FIX = os.path.join(HERE, "fixtures")
+TEACH_CODES = ["R01", "R02", "R03", "R04", "R05", "R06", "R07", "R08", "R09", "R10", "R11", "R12", "R13", "R14", "R15", "R16",
+               "B01", "B02", "B03", "B04", "B05", "N01", "N02", "N03", "N04", "N05", "N06", "N07", "N08", "N09", "N10",
+               "T01", "T02", "D00", "D01", "D02", "D03", "G01", "S01", "S02", "S03", "S05", "S06", "S07", "E01", "E02", "E03", "E04"]
 
 class NonLatin(unittest.TestCase):
     """Regression: norm() used to drop every non-ASCII letter, so all Russian names compared equal."""
@@ -400,6 +403,14 @@ class Robustness(unittest.TestCase):
             with open(p, "w", encoding="utf-8") as f: f.write(txt)
             m = dfd.load(p)
         self.assertEqual([c for c in codes(m) if c[0] == "error"], [])
+
+    def test_reports_in_portuguese_and_russian(self):
+        import dfd_i18n
+        for lang in ("pt", "ru"):
+            missing = [c for c in TEACH_CODES if c not in dfd_i18n.HEAD[lang]]
+            self.assertEqual(missing, [], lang)
+        per, summ = dfd.grade([os.path.join(MUT, "05_black_hole.json")], lang="pt")
+        self.assertIn("Resumo da turma", summ); self.assertIn("buraco negro", per["05_black_hole"])
 
     def test_grade_survives_unreadable_files(self):
         with tempfile.TemporaryDirectory() as t:

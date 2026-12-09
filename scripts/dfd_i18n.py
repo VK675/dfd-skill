@@ -1,0 +1,71 @@
+"""Short headlines per rule code in the student's language (pt, ru; en falls back to the code's message).
+The detailed message after the headline names the elements and stays in English for now."""
+
+HEAD = {
+    "pt": {
+        "R01": "fluxo entre duas entidades externas", "R02": "entidade ligada diretamente a um depósito",
+        "R03": "fluxo entre dois depósitos", "R04": "fluxo sem nome", "R05": "processo sem entrada (milagre)",
+        "R06": "processo sem saída (buraco negro)", "R07": "depósito nunca escrito", "R08": "depósito nunca lido",
+        "R09": "o diagrama de contexto tem de ter um só processo", "R10": "depósito no diagrama de contexto",
+        "R11": "número de processos fora de 3–9", "R12": "numeração errada", "R13": "fluxo de um elemento para si próprio",
+        "R14": "o diagrama-filho mostra o processo-pai", "R15": "salto de nível", "R16": "entidade declarada mas não usada",
+        "B01": "desequilíbrio: fluxo do pai em falta", "B02": "desequilíbrio: fluxo novo que o pai não tem",
+        "B03": "desequilíbrio: nome diferente do pai", "B04": "depósito do pai em falta", "B05": "depósito local ou partilhado",
+        "N01": "o nome do processo deve começar por um verbo", "N02": "fluxo com nome de ação", "N03": "dois processos com o mesmo nome",
+        "N04": "fluxo repetido", "N05": "rótulo com vários dados", "N06": "nome de processo vago ou vazio", "N07": "nome de fluxo genérico",
+        "N08": "parece um sinal de controlo, não dados", "N09": "nome de ferramenta ou meio (DFD lógico)", "N10": "parece fluxo de controlo",
+        "T01": "evento temporal?", "T02": "o tempo não é uma entidade externa", "D00": "sem dicionário de dados",
+        "D01": "fluxo sem entrada no dicionário", "D02": "entrada do dicionário não usada", "D03": "depósito sem entrada no dicionário",
+        "G01": "possível buraco cinzento (campo sem origem)", "S01": "id desconhecido", "S02": "fluxo entre processos de outra página",
+        "S03": "decompõe um processo que não existe", "S05": "o mesmo id para dois elementos", "S06": "duas decomposições do mesmo processo",
+        "S07": "tipo de IA desconhecido", "E01": "cruza a fronteira sem protocolo/autenticação",
+        "E02": "dados classificados em texto simples", "E03": "classificação perdida no filho", "E04": "conteúdo não confiável controla um agente",
+    },
+    "ru": {
+        "R01": "поток между двумя внешними сущностями", "R02": "сущность связана с хранилищем напрямую",
+        "R03": "поток между двумя хранилищами", "R04": "поток без имени", "R05": "процесс без входа («чудо»)",
+        "R06": "процесс без выхода («чёрная дыра»)", "R07": "в хранилище никто не пишет", "R08": "хранилище никто не читает",
+        "R09": "на контекстной диаграмме должен быть один процесс", "R10": "хранилище на контекстной диаграмме",
+        "R11": "число процессов вне 3–9", "R12": "неверная нумерация", "R13": "поток элемента в самого себя",
+        "R14": "дочерняя диаграмма показывает родительский процесс", "R15": "пропуск уровня", "R16": "сущность объявлена, но не используется",
+        "B01": "нет баланса: пропал поток родителя", "B02": "нет баланса: новый поток, которого нет у родителя",
+        "B03": "нет баланса: имя не совпадает с родителем", "B04": "пропало хранилище родителя", "B05": "локальное или общее хранилище",
+        "N01": "имя процесса должно начинаться с глагола", "N02": "поток назван действием", "N03": "два процесса с одним именем",
+        "N04": "поток повторяется", "N05": "в подписи несколько данных", "N06": "имя процесса пустое или ничего не говорит",
+        "N07": "слишком общее имя потока", "N08": "похоже на управляющий сигнал, а не данные", "N09": "имя инструмента или носителя (логическая DFD)",
+        "N10": "похоже на поток управления", "T01": "событие по времени?", "T02": "время — не внешняя сущность", "D00": "нет словаря данных",
+        "D01": "поток без записи в словаре", "D02": "запись словаря не используется", "D03": "хранилище без записи в словаре",
+        "G01": "возможная «серая дыра» (поле ниоткуда)", "S01": "неизвестный id", "S02": "поток между процессами другой страницы",
+        "S03": "декомпозиция несуществующего процесса", "S05": "один id у двух элементов", "S06": "две декомпозиции одного процесса",
+        "S07": "неизвестный тип ИИ", "E01": "пересекает границу без протокола/аутентификации",
+        "E02": "классифицированные данные открытым текстом", "E03": "классификация потеряна в дочернем потоке",
+        "E04": "недоверенный ввод управляет агентом",
+    },
+}
+
+UI = {
+    "en": {"errors": "ERRORS", "warns": "WARNINGS", "infos": "NOTES", "none": "No problems found by the automatic rules. Still review names, missing events and data content by eye.",
+           "total": "{e} errors, {w} warnings, {n} notes. Codes are explained in references/rules.md",
+           "main": "Most important", "also": "Also", "drawing": "Drawing", "ref_missing": "Flows of the reference not found (by name)",
+           "class": "Class summary", "common": "Most common problems (number of students)", "student": "Student",
+           "cols": "Errors | Warnings | Drawing notes | Reference flows", "unreadable": "unreadable", "eg": "e.g.",
+           "counts": "{e} errors, {w} warnings, {n} drawing notes", "match": "flows matching the reference"},
+    "pt": {"errors": "ERROS", "warns": "AVISOS", "infos": "NOTAS", "none": "As regras automáticas não encontraram problemas. Revê à mão os nomes, os eventos em falta e o conteúdo dos dados.",
+           "total": "{e} erros, {w} avisos, {n} notas. Os códigos estão explicados em references/rules.md",
+           "main": "Mais importante", "also": "Também", "drawing": "Desenho", "ref_missing": "Fluxos da referência não encontrados (pelo nome)",
+           "class": "Resumo da turma", "common": "Problemas mais comuns (número de alunos)", "student": "Aluno",
+           "cols": "Erros | Avisos | Notas de desenho | Fluxos da referência", "unreadable": "ilegível", "eg": "ex.:",
+           "counts": "{e} erros, {w} avisos, {n} notas de desenho", "match": "fluxos iguais à referência"},
+    "ru": {"errors": "ОШИБКИ", "warns": "ПРЕДУПРЕЖДЕНИЯ", "infos": "ЗАМЕТКИ", "none": "Автоматические правила проблем не нашли. Имена, пропущенные события и состав данных всё равно проверьте глазами.",
+           "total": "{e} ошибок, {w} предупреждений, {n} заметок. Коды объяснены в references/rules.md",
+           "main": "Самое важное", "also": "Также", "drawing": "Рисунок", "ref_missing": "Потоки эталона, которых нет (по имени)",
+           "class": "Сводка по группе", "common": "Частые проблемы (число студентов)", "student": "Студент",
+           "cols": "Ошибки | Предупреждения | Замечания по рисунку | Потоки эталона", "unreadable": "не читается", "eg": "напр.:",
+           "counts": "{e} ошибок, {w} предупреждений, {n} замечаний по рисунку", "match": "совпадение потоков с эталоном"},
+}
+
+def head(code, lang):
+    return HEAD.get(lang, {}).get(code, "")
+
+def ui(lang):
+    return UI.get(lang, UI["en"])

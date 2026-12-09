@@ -27,6 +27,9 @@ Model format: see references/model-format.md next to this script.
 """
 import argparse, base64, html, json, math, re, sys, unicodedata, urllib.parse, zlib
 import xml.etree.ElementTree as ET
+import os as _os
+sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
+from dfd_i18n import head, ui
 from xml.sax.saxutils import escape as xesc
 
 # ----------------------------------------------------------------- helpers
@@ -90,7 +93,7 @@ def disp_pid(pid):
     return pid + ".0" if "." not in pid else pid
 
 RULE_DEFAULTS = {"stores_on_context": False, "name_store_flows": False, "numbering": "1.0", "max_processes": 9,
-                 "verbs_required": True, "severity": {}}
+                 "verbs_required": True, "severity": {}, "report_lang": None}
 
 def apply_rules(m, path=None):
     """House rules of a course or team (references/house-rules.md): from the model's "rules" and/or a rules file.
@@ -579,19 +582,24 @@ def check(m):
     issues.sort(key=lambda i: order[i["severity"]])
     return issues
 
+def msg_text(i, lang):
+    h = head(i["code"], lang)
+    return f"{h}: {i['message']}" if h else i["message"]
+
 def print_report(m, issues):
+    lang = (m.get("rules") or {}).get("report_lang") or m.get("lang", "en"); U = ui(lang)
     print(f"DFD check: {m.get('system', '?')}  ({len(m['diagrams'])} diagrams, "
           f"{len(m['entities'])} entities, {len(m['stores'])} stores)")
     if not issues:
-        print("No problems found by the automatic rules. Still review names, missing events and data content by eye.")
-        return
+        print(U["none"]); return
     cur = None
+    names = {"error": U["errors"], "warn": U["warns"], "info": U["infos"]}
     for i in issues:
         if i["severity"] != cur:
-            cur = i["severity"]; print(f"\n{cur.upper()}S")
-        print(f"  [{i['code']}] {i['diagram']}: {i['message']}")
+            cur = i["severity"]; print(f"\n{names[cur]}")
+        print(f"  [{i['code']}] {i['diagram']}: {msg_text(i, lang)}")
     c = {s: sum(1 for i in issues if i["severity"] == s) for s in ("error", "warn", "info")}
-    print(f"\n{c['error']} errors, {c['warn']} warnings, {c['info']} notes. Codes are explained in references/rules.md")
+    print("\n" + U["total"].format(e=c["error"], w=c["warn"], n=c["info"]))
 
 
 # ----------------------------------------------------------------- geometry of lower-level pages (ports + labels)
@@ -2105,13 +2113,15 @@ def teach_weight(i):
     c = i["code"]
     return (TEACH_ORDER.index(c) if c in TEACH_ORDER else len(TEACH_ORDER), {"error": 0, "warn": 1, "info": 2}[i["severity"]])
 
-def grade(paths, rules=None, reference=None, top=3):
+def grade(paths, rules=None, reference=None, top=3, lang=None):
     """Teacher mode: check many submissions (.drawio or .json) with the same house rules.
-    Returns (per-student reports, class summary) as Markdown strings."""
+    Returns (per-student reports, class summary) as Markdown strings, in lang (else the rules' report_lang,
+    else the language detected in each file)."""
     import os
     from collections import Counter
     ref = apply_rules(load(reference), rules) if reference else None
     per, hist, rows, example = {}, Counter(), [], {}
+    class_lang = lang
     for pth in paths:
         name = os.path.splitext(os.path.basename(pth))[0]
         notes = []
@@ -2123,32 +2133,33 @@ def grade(paths, rules=None, reference=None, top=3):
             apply_rules(m, rules)
             iss = check(m)
         except (SystemExit, ValueError, KeyError, TypeError, AttributeError, zlib.error) as e:
-            per[name] = f"# {name}\n\nCould not read the file: {e}\n"; rows.append((name, "-", "-", "-", "unreadable")); continue
+            U = ui(class_lang or "en")
+            per[name] = f"# {name}\n\n{U['unreadable']}: {e}\n"; rows.append((name, "-", "-", "-", U["unreadable"])); continue
+        L = lang or (m.get("rules") or {}).get("report_lang") or m.get("lang", "en")
+        class_lang = class_lang or L
+        U = ui(L)
         codes_ = Counter(i["code"] for i in iss if i["severity"] != "info")
         hist.update(set(codes_))
-        for i in iss: example.setdefault(i["code"], i["message"])
+        for i in iss: example.setdefault(i["code"], msg_text(i, class_lang))
         n_err = sum(1 for i in iss if i["severity"] == "error"); n_warn = sum(1 for i in iss if i["severity"] == "warn")
-        recall = ""
-        if ref:
-            r = diff_models(ref, m); recall = f"{r['flow_recall']:.0%}"
-        lines = [f"# {name}", "", f"{n_err} errors, {n_warn} warnings, {len(notes)} drawing notes"
-                 + (f", flows matching the reference: {recall}" if ref else ""), ""]
+        r = diff_models(ref, m) if ref else None
+        recall = f"{r['flow_recall']:.0%}" if r else ""
+        lines = [f"# {name}", "", U["counts"].format(e=n_err, w=n_warn, n=len(notes)) + (f", {U['match']}: {recall}" if r else ""), ""]
         main = sorted((i for i in iss if i["severity"] in ("error", "warn")), key=teach_weight)[:top]
         if main:
-            lines += ["## Most important", ""] + [f"- **{i['code']}** ({i['diagram']}): {i['message']}" for i in main] + [""]
+            lines += [f"## {U['main']}", ""] + [f"- **{i['code']}** ({i['diagram']}): {msg_text(i, L)}" for i in main] + [""]
         rest = [i for i in iss if i not in main and i["severity"] != "info"]
-        if rest: lines += ["## Also", ""] + [f"- {i['code']} ({i['diagram']}): {i['message']}" for i in rest] + [""]
-        if notes: lines += ["## Drawing", ""] + [f"- {n}" for n in notes] + [""]
-        if ref:
-            r = diff_models(ref, m)
-            if r["flows_only_in_first"]:
-                lines += ["## Flows of the reference not found (by name)", ""] + [f"- {a} -> {b}: '{c}'" for a, b, c in r["flows_only_in_first"]] + [""]
+        if rest: lines += [f"## {U['also']}", ""] + [f"- {i['code']} ({i['diagram']}): {msg_text(i, L)}" for i in rest] + [""]
+        if notes: lines += [f"## {U['drawing']}", ""] + [f"- {n}" for n in notes] + [""]
+        if r and r["flows_only_in_first"]:
+            lines += [f"## {U['ref_missing']}", ""] + [f"- {a} -> {b}: '{c}'" for a, b, c in r["flows_only_in_first"]] + [""]
         per[name] = "\n".join(lines)
         rows.append((name, n_err, n_warn, len(notes), recall))
-    summ = ["# Class summary", "", "| Student | Errors | Warnings | Drawing notes | Reference flows |", "|---|---|---|---|---|"]
+    U = ui(class_lang or "en")
+    summ = [f"# {U['class']}", "", f"| {U['student']} | {U['cols']} |", "|---|---|---|---|---|"]
     summ += [f"| {a} | {b} | {c} | {d} | {e} |" for a, b, c, d, e in rows]
-    summ += ["", "## Most common problems (number of students)", "", "| Code | Students | Meaning |", "|---|---|---|"]
-    summ += [f"| {c} | {n} | e.g. {example[c][:110]} |" for c, n in hist.most_common()]
+    summ += ["", f"## {U['common']}", "", "| Code | # | |", "|---|---|---|"]
+    summ += [f"| {c} | {n} | {U['eg']} {example[c][:110]} |" for c, n in hist.most_common()]
     return per, "\n".join(summ) + "\n"
 
 # ----------------------------------------------------------------- cli
@@ -2179,6 +2190,7 @@ def main():
     sy = sub.add_parser("sync"); sy.add_argument("model"); sy.add_argument("drawio"); sy.add_argument("--write", action="store_true")
     gr = sub.add_parser("grade"); gr.add_argument("files", nargs="+"); gr.add_argument("-o", "--out", required=True, help="output folder")
     gr.add_argument("--rules"); gr.add_argument("--reference", help="the teacher's own model (JSON), compared by names")
+    gr.add_argument("--lang", choices=["pt", "en", "ru"], help="language of the reports (default: rules report_lang, else each file's)")
     im = sub.add_parser("import"); im.add_argument("files", nargs="+"); im.add_argument("-o", "--out")
     im.add_argument("--check", action="store_true")
     im.add_argument("--lang", choices=["pt", "en", "ru"], help="override the detected label language")
@@ -2214,7 +2226,7 @@ def main():
         return
     if a.cmd == "grade":
         import os
-        per, summ = grade(a.files, a.rules, a.reference)
+        per, summ = grade(a.files, a.rules, a.reference, lang=a.lang)
         os.makedirs(a.out, exist_ok=True)
         for n_, txt in per.items():
             with open(os.path.join(a.out, n_ + ".md"), "w", encoding="utf-8") as f: f.write(txt)
