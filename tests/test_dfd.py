@@ -520,6 +520,12 @@ class Robustness(unittest.TestCase):
             r = subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "dfd.py"), "orient", p, "--diagram", "7"], capture_output=True, text=True)
             self.assertNotEqual(r.returncode, 0); self.assertNotIn("Traceback", r.stderr)
 
+    def test_more_label_languages(self):
+        m = base_model(); m["lang"] = "es"; m["levels"] = "neutral"
+        m["diagrams"][1]["processes"]["1"] = "Registrar libro"
+        self.assertEqual(dfd.diagram_title(m, m["diagrams"][1]), "Diagrama 0 – primera descomposición")
+        self.assertTrue(dfd.looks_like_verb("Registrar libro", "es")); self.assertFalse(dfd.looks_like_verb("Gestión de libros", "es"))
+
     def test_grade_survives_unreadable_files(self):
         with tempfile.TemporaryDirectory() as t:
             bad = os.path.join(t, "bad.drawio")

@@ -56,6 +56,14 @@ TITLES = {
            "n0": "Diagram 0 – first decomposition", "nk": "Decomposition of process {p}"},
     "ru": {"ctx": "Контекстная диаграмма", "lvl": "DFD уровень {n}", "of": "процесс {p}",
            "n0": "Диаграмма 0 – первая декомпозиция", "nk": "Декомпозиция процесса {p}"},
+    "es": {"ctx": "Diagrama de contexto", "lvl": "DFD Nivel {n}", "of": "proceso {p}",
+           "n0": "Diagrama 0 – primera descomposición", "nk": "Descomposición del proceso {p}"},
+    "fr": {"ctx": "Diagramme de contexte", "lvl": "DFD niveau {n}", "of": "processus {p}",
+           "n0": "Diagramme 0 – première décomposition", "nk": "Décomposition du processus {p}"},
+    "de": {"ctx": "Kontextdiagramm", "lvl": "DFD Ebene {n}", "of": "Prozess {p}",
+           "n0": "Diagramm 0 – erste Zerlegung", "nk": "Zerlegung von Prozess {p}"},
+    "it": {"ctx": "Diagramma di contesto", "lvl": "DFD livello {n}", "of": "processo {p}",
+           "n0": "Diagramma 0 – prima scomposizione", "nk": "Scomposizione del processo {p}"},
 }
 
 def depth(pid):
@@ -118,7 +126,7 @@ def _no_dup_keys(pairs):
         seen[k] = v
     return seen
 
-ALLOWED = {"lang": ("pt", "en", "ru"), "levels": ("context-is-0", "context-then-0", "neutral"),
+ALLOWED = {"lang": ("pt", "en", "ru", "es", "fr", "de", "it"), "levels": ("context-is-0", "context-then-0", "neutral"),
            "notation": ("yourdon", "gane-sarson"), "profile": ("threat-model",)}
 
 def validate(m, path):
@@ -286,6 +294,10 @@ def looks_like_verb(name, lang):
         if w in NOUN_EN: return False
         return w in VERB_EN or (len(w) > 2 and not NOUNISH.search(w) and not re.search(r"(ory|ure|ism|ist|age|ics|y)$", w))
     if lang == "ru": return bool(re.match(r"^[а-я]+(ть|ти|ться|тись)$", w))
+    if lang == "es": return bool(re.match(r"^[a-zñ]{2,}(ar|er|ir)(se)?$", w)) and not re.search(r"(dor|tor|sor)$", w)
+    if lang == "it": return bool(re.match(r"^[a-z]{2,}(are|ere|ire)$", w))
+    if lang == "fr": return bool(re.match(r"^[a-z]{2,}(er|ir|re)$", w))
+    if lang == "de": return bool(re.match(r"^[a-zß]{2,}(en|ern|eln)$", w))
     if re.search(r"(dor|tor|sor)$", w) and not w.endswith("por"): return False   # Fornecedor, Leitor: agent nouns
     return bool(re.match(r"^[a-zç]*(ar|er|ir|por)$", w)) and len(w) > 2
 
@@ -1156,6 +1168,14 @@ LEGEND_TXT = {
            "Process on another page", "Trust boundary", "Flow crossing a boundary"),
     "ru": ("Обозначения", "Процесс", "Внешняя сущность", "Хранилище данных", "Поток данных", "* элемент повторён",
            "Процесс на другой странице", "Граница доверия", "Поток через границу"),
+    "es": ("Leyenda", "Proceso", "Entidad externa", "Almacén de datos", "Flujo de datos", "* elemento repetido",
+           "Proceso en otra página", "Límite de confianza", "Flujo que cruza el límite"),
+    "fr": ("Légende", "Processus", "Entité externe", "Stock de données", "Flux de données", "* élément répété",
+           "Processus sur une autre page", "Frontière de confiance", "Flux traversant la frontière"),
+    "de": ("Legende", "Prozess", "Externe Entität", "Datenspeicher", "Datenfluss", "* Element wiederholt",
+           "Prozess auf anderer Seite", "Vertrauensgrenze", "Fluss über die Grenze"),
+    "it": ("Legenda", "Processo", "Entità esterna", "Archivio dati", "Flusso di dati", "* elemento ripetuto",
+           "Processo in un'altra pagina", "Confine di fiducia", "Flusso che attraversa il confine"),
 }
 
 def legend_cells(m, x, y, copies, notation, kinds=("process", "entity", "store"), zones=False, crossing=False):
@@ -2439,7 +2459,7 @@ def main():
     gr.add_argument("--lang", choices=["pt", "en", "ru"], help="language of the reports (default: rules report_lang, else each file's)")
     im = sub.add_parser("import"); im.add_argument("files", nargs="+"); im.add_argument("-o", "--out")
     im.add_argument("--check", action="store_true")
-    im.add_argument("--lang", choices=["pt", "en", "ru"], help="override the detected label language")
+    im.add_argument("--lang", choices=["pt", "en", "ru", "es", "fr", "de", "it"], help="override the detected label language")
     im.add_argument("--levels", choices=["context-is-0", "context-then-0", "neutral"], help="override the detected level naming")
     for sp in (c, g, mm, tb, sr, mt, li, im, lo, ar, so, orp):
         sp.add_argument("--rules", help="house rules of the course/team (JSON), see references/house-rules.md")
