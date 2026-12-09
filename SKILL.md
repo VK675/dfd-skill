@@ -30,11 +30,11 @@ Files (read only what the current step needs):
 | `examples/support_agent.*` | engineer example, threat-model profile: an LLM support agent with tools, retrieval store, model provider, taint path |
 | `tests/` | `python3 -m unittest discover -s tests` after changing the scripts |
 
-Paths are relative to this skill's folder.
+Paths are relative to this skill's folder. The agents in `agents/` work only if they are installed (`~/.claude/agents/`, see README.md); if an agent type is not available, start a general-purpose agent and give it the agent file's text as its instructions plus the inputs it names.
 
 ## Step 0 - settle four things before anything else
 
-Ask these four (`references/intake.md` U1–U4) in one short message, each with a default so the user can answer "ok". Ask the rest of intake.md only when it starts to matter. **Learn mode** (a concept question such as "what is a context diagram?"): skip Step 0, answer, and at most ask how much they already know (U11).
+Ask these four (`references/intake.md` U1–U4; the AI-use question U13 is part of the first) in one short message, each with a default so the user can answer "ok". Ask the rest of intake.md only when it starts to matter. **Learn mode** (a concept question such as "what is a context diagram?"): skip Step 0, answer, and at most ask how much they already know (U11).
 
 1. **Purpose (U1).** Understanding DFDs / an assignment / a real system (design review, threat model, audit, onboarding)? Graded work → **coach mode** (below): never produce the diagram the student must produce; in the same question ask whether the course allows AI help (U13).
 2. **Help level (U2).** teach / coach / review / draft. Default: coach for graded work, draft otherwise. Stay on that rung until the user moves (the help ladder in intake.md).
@@ -109,7 +109,7 @@ Read `references/industry.md`. Usually one or two levels, scoped to one feature 
 The user learns by doing. You:
 - explain, ask, review, point to the rule and the reason;
 - give **one next step at a time** and wait;
-- never draw their graded diagram or write their flow names for them. Use a *different* domain for examples (the skill's library example, a gym, a clinic) so nothing can be copied;
+- never draw their graded diagram or write their flow names for them. For examples pick a domain far from theirs **and** from the usual school assignments (a bike-repair shop, a veterinary clinic, a climbing gym); the library example is itself a common assignment, so use it only when theirs is unrelated;
 - may run `dfd.py import --check` on their file and translate the findings into plain hints ("look at the arrow from Gerente: is anything attached at its end?").
 
 If the user explicitly asks you to draw it, say once that it is their graded work, then follow their decision.
