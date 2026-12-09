@@ -288,8 +288,18 @@ def descends(q, P):
 
 DERIVED = re.compile(r"^\s*\*\s*(derived|computed|calculated|calc|generated|calculad[oa]|gerad[oa]|derivad[oa]|вычисл|рассчит|генерир)", re.I)
 
-GENERATED = re.compile(r" (id|no|nr|number|numero|code|codigo|status|estado|state|date|data|timestamp|time|hora|"
-                       r"номер|код|статус|дата|время) ")      # ids, numbers, states, dates: assumed made by the system
+GENERATED = re.compile(r"^(id|status|estado|state|timestamp|created at|criado em|статус|.* id)$")   # made by the system
+
+def record_keys(m):
+    """Fields marked as keys (@) in the dictionary: the system assigns them (Order number, Número de leitor)."""
+    out = set()
+    for v in m["dictionary"].values():
+        out |= {norm(k) for k in re.findall(r"@\s*([^+{}\[\]()|=]+)", v)}
+    return {k.strip() for k in out}
+
+def made_inside(m, field):
+    """One rule for check (G01) and lineage: calculated fields, record keys and bare ids/status are made by a process."""
+    return is_derived(m, field) or field in record_keys(m) or bool(GENERATED.match(field))
 
 def field_leaves(m, name):
     """Elementary fields of a flow or store, via the dictionary. Fields whose entry is only a
@@ -321,7 +331,7 @@ def field_ledger(m, d, mentioned):
             if f["from"] != p: continue
             on = data_name(f, f["to"])
             if not on or norm(on) not in {norm(k) for k in m["dictionary"]}: continue
-            missing = sorted(x for x in field_leaves(m, on) - have if not is_derived(m, x) and not GENERATED.search(" " + x + " "))
+            missing = sorted(x for x in field_leaves(m, on) - have if not made_inside(m, x))
             if missing:
                 out.append((p, on, missing))
     return out
@@ -2127,7 +2137,7 @@ def lineage(m, target, field=None, max_chains=6):
             seen = seen | {src}
             feeders = [g for g in flows if g["to"] == src]
             yes = [g for g in feeders if carries(g, fld) == "yes"]
-            if not yes and k == "process" and is_derived(m, fld):          # made here: no input brings it
+            if not yes and k == "process" and made_inside(m, fld):        # made here: no input brings it
                 chains.append((0, "".join(path) + f"  [calculated in {lab(src)}]")); return
             hits = yes or [g for g in feeders if carries(g, fld) == "?"]
             if not hits:

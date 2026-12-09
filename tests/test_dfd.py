@@ -446,6 +446,14 @@ class Robustness(unittest.TestCase):
         d2["flows"].append({"from": "LEI", "to": "2.2", "name": "Cartão de leitor"})
         self.assertIn("B06", {c for _, c in codes(m)})
 
+    def test_g01_flags_phone_and_card_numbers_but_not_record_keys(self):
+        m = base_model()
+        m["dictionary"]["Comprovativo de empréstimo"] += " + Telefone da biblioteca + Número do cartão bancário"
+        notes = " ".join(i["message"] for i in dfd.check(m) if i["code"] == "G01")
+        self.assertIn("telefone da biblioteca", notes); self.assertIn("numero do cartao bancario", notes)
+        m2 = dfd.load(os.path.join(EX, "webshop.json"))
+        self.assertNotIn("G01", {i["code"] for i in dfd.check(m2)})     # Order number is a record key (@) / generated
+
     def test_grade_survives_unreadable_files(self):
         with tempfile.TemporaryDirectory() as t:
             bad = os.path.join(t, "bad.drawio")

@@ -5,7 +5,7 @@ Methods this skill adds on top of the textbook rules (DeMarco, Yourdon, Gane–S
 ## 1. Field ledger: grey holes by bookkeeping [RUN `check` → G01] [SYN]
 **Problem.** The classic rules catch black holes (no output) and miracles (no input) mechanically, but the most common real error, the *grey hole* (an output that cannot be built from the inputs), is left to the reader's eye.
 **Method.** Treat the data dictionary as a ledger. Every elementary field that leaves a process must arrive through an input (a flow or a store it reads) or be *made* there (`"* calculated ... *"`). A field with neither is a grey hole.
-**Why it is safe.** It only runs where the dictionary defines all inputs and the output, so an incomplete dictionary never produces false alarms; it is an info note phrased as a question.
+**Why it is safe.** It only runs where the dictionary defines all inputs and the output, so an incomplete dictionary never produces false alarms; it is an info note phrased as a question. The price is false negatives: with no dictionary, or with parts of it missing, a grey hole goes unreported, so the human pass (H-checks) stays necessary.
 **Use.** After the dictionary is drafted. In coach mode, translate G01 into a question: "where does the *Título* on the receipt come from?"
 
 ## 2. Field lineage: follow one field to where it enters [RUN `lineage model.json "Flow" [--field F]`] [SYN]
@@ -37,7 +37,7 @@ Methods this skill adds on top of the textbook rules (DeMarco, Yourdon, Gane–S
 "The course rule wins" is only true if the tools obey it. A small JSON file (stores on the context diagram, named store flows, numbering style, process limit, per-code severity) is shared by a class or team and read by `check`, `drawio`, `import` and `grade` (`house-rules.md`).
 
 ## 5d. Annotations that produce threats [RUN `check` E01–E03, `stride`] [SYN]
-A DFD alone did not improve students' threat validation in a 2024 study (arXiv 2408.07537). So the worksheet does not stop at STRIDE letters: from each crossing flow's annotations it proposes concrete candidates (plaintext → disclosure, no auth from an entity → spoofing, untrusted input → tampering at the entry process, classified data leaving → minimisation), and stores inherit the data classes written into them. The analyst confirms or drops each one.
+In the pilot of a 2024 registered report (41 MSc students, arXiv 2408.07537; the authors say it still needs validation), having a DFD did not improve threat validation. So the worksheet does not stop at STRIDE letters: from each crossing flow's annotations it proposes concrete candidates (plaintext → disclosure, no auth from an entity → spoofing, untrusted input → tampering at the entry process, classified data leaving → minimisation), and stores inherit the data classes written into them. The analyst confirms or drops each one.
 
 ## 5e. Teacher mode [RUN `grade`]
 30 submissions, one command: per-student report in the coach order (most important first, then the rest, then drawing notes), a class histogram of the most common problems, and optional comparison with the teacher's own model by names. The mutation set in `tests/fixtures/mutations` doubles as a source of "spot the error" drills in a domain no student uses.
