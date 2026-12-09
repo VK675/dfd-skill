@@ -43,7 +43,7 @@ Ask these four (`references/intake.md` U1–U4) in one short message, each with 
    - `context-is-0`: **Nível 0 / Level 0 = the context diagram**, Level 1 = first decomposition (Lucidchart, Visual Paradigm, Miro and many courses).
    - `context-then-0`: Context diagram, then **Level 0 / Diagram 0** = first decomposition (DeMarco, Yourdon and many textbooks).
    - Notation: Yourdon–DeMarco (circle; store = two parallel lines) or Gane–Sarson (rounded rectangle with id strip; store = open box with D1).
-   No template and no answer: do **not** guess from the language. Title pages by content ("Context diagram", "Diagram 0 – first decomposition") and note the choice under Assumptions. Course rules that differ from the textbook go in a house-rules file (`references/house-rules.md`) so the checker follows them.
+   No template and no answer: do **not** guess from the language. Use `"levels": "neutral"` (the default): pages are titled by content ("Context diagram", "Diagram 0 – first decomposition", "Decomposition of process 2.0") in the model's language; note it under Assumptions. Course rules that differ from the textbook go in a house-rules file (`references/house-rules.md`) so the checker follows them.
 
 Skip any question the conversation, the assignment text or an existing diagram already answers. If an assignment/brief exists, read it first (document analysis) and ask only about gaps.
 

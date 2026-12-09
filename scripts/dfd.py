@@ -47,9 +47,12 @@ def split_bundle(name):
     return parts or [name or ""]
 
 TITLES = {
-    "pt": {"ctx": "Diagrama de Contexto", "lvl": "DFD Nível {n}", "of": "processo {p}"},
-    "en": {"ctx": "Context diagram", "lvl": "DFD Level {n}", "of": "process {p}"},
-    "ru": {"ctx": "Контекстная диаграмма", "lvl": "DFD уровень {n}", "of": "процесс {p}"},
+    "pt": {"ctx": "Diagrama de Contexto", "lvl": "DFD Nível {n}", "of": "processo {p}",
+           "n0": "Diagrama 0 – primeira decomposição", "nk": "Decomposição do processo {p}"},
+    "en": {"ctx": "Context diagram", "lvl": "DFD Level {n}", "of": "process {p}",
+           "n0": "Diagram 0 – first decomposition", "nk": "Decomposition of process {p}"},
+    "ru": {"ctx": "Контекстная диаграмма", "lvl": "DFD уровень {n}", "of": "процесс {p}",
+           "n0": "Диаграмма 0 – первая декомпозиция", "nk": "Декомпозиция процесса {p}"},
 }
 
 def depth(pid):
@@ -62,8 +65,13 @@ def flat(m):
 def diagram_title(model, d):
     if d.get("title"): return d["title"]
     if flat(model): return model.get("system") or "Data flow diagram"
-    t = TITLES.get(model.get("lang", "pt"), TITLES["pt"])
-    ctx0 = model.get("levels", "context-is-0") == "context-is-0"
+    t = TITLES.get(model.get("lang", "en"), TITLES["en"])
+    lv = model.get("levels", "neutral")
+    if lv == "neutral":                                   # no convention known: name pages by what they show
+        if d.get("expands") is None: return t["ctx"]
+        if d["expands"] == "0": return t["n0"]
+        return t["nk"].format(p=disp_pid(d["expands"]))
+    ctx0 = lv == "context-is-0"
     if d.get("expands") is None:
         return t["ctx"] + (" (" + t["lvl"].format(n=0) + ")" if ctx0 else "")
     n = depth(d["expands"]) + (1 if ctx0 else 0)
@@ -107,6 +115,27 @@ def _no_dup_keys(pairs):
         seen[k] = v
     return seen
 
+ALLOWED = {"lang": ("pt", "en", "ru"), "levels": ("context-is-0", "context-then-0", "neutral"),
+           "notation": ("yourdon", "gane-sarson"), "profile": ("threat-model",)}
+
+def validate(m, path):
+    """Shape of the model, with a message a newcomer can act on (instead of a traceback)."""
+    def bad(msg): raise SystemExit(f"{path}: {msg} (see references/model-format.md)")
+    if not isinstance(m, dict): bad("the model must be one JSON object { ... }")
+    for k, ok in ALLOWED.items():
+        if k in m and m[k] not in ok: bad(f'"{k}": "{m[k]}" is not one of {", ".join(ok)}')
+    for k in ("entities", "stores", "dictionary", "ai", "rules"):
+        if k in m and not isinstance(m[k], dict): bad(f'"{k}" must be an object like {{"ID": "Name"}}, not a {type(m[k]).__name__}')
+    if not isinstance(m.get("diagrams", []), list): bad('"diagrams" must be a list')
+    if not m.get("diagrams"): bad('no "diagrams": nothing to check')
+    for i, d in enumerate(m["diagrams"]):
+        if not isinstance(d, dict): bad(f"diagram {i} must be an object")
+        if not isinstance(d.get("processes", {}), dict): bad(f'diagram {i}: "processes" must be an object like {{"1": "Register order"}}')
+        for f in d.get("flows", []):
+            if isinstance(f, list) and len(f) < 2 or not isinstance(f, (list, dict)):
+                bad(f"diagram {i}: flow {f!r} must be [from, to, name] or {{\"from\": .., \"to\": .., \"name\": ..}}")
+            if isinstance(f, dict) and not ("from" in f and "to" in f): bad(f"diagram {i}: flow {f!r} needs \"from\" and \"to\"")
+
 def load(path):
     try:
         with open(path, encoding="utf-8") as f:
@@ -116,6 +145,7 @@ def load(path):
     except json.JSONDecodeError as e:
         hint = " (JSON has no // comments: remove them)" if "//" in (e.doc.splitlines()[e.lineno - 1] if e.lineno <= len(e.doc.splitlines()) else "") else ""
         raise SystemExit(f"{path}: not valid JSON at line {e.lineno}, column {e.colno}: {e.msg}{hint}")
+    validate(m, path)
     for k in ("lang", "levels", "notation"):
         if k in m: m["_explicit_" + k] = True
     m.setdefault("entities", {}); m.setdefault("stores", {})
@@ -264,7 +294,7 @@ def field_ledger(m, d, mentioned):
 def check(m):
     issues = []
     R = dict(RULE_DEFAULTS); R.update(m.get("rules") or {})
-    lang = m.get("lang", "pt")
+    lang = m.get("lang", "en")
     def add(sev, code, where, msg):
         issues.append({"severity": sev, "code": code, "diagram": where, "message": msg})
 
@@ -993,7 +1023,7 @@ LEGEND_TXT = {
 
 def legend_cells(m, x, y, copies, notation, kinds=("process", "entity", "store"), zones=False, crossing=False):
     """Key with only the symbols this page uses (visual.md)."""
-    t = LEGEND_TXT.get(m.get("lang", "pt"), LEGEND_TXT["pt"])
+    t = LEGEND_TXT.get(m.get("lang", "en"), LEGEND_TXT["en"])
     small = "fontSize=11;"
     txt = f"text;html=1;align=left;{small}"
     rows = [(f"text;html=1;align=left;fontStyle=1;{small}", t[0], x, y, 120, 18)]
@@ -1036,7 +1066,7 @@ def to_drawio(m):
         meta = []
         if di == 0:                                   # hidden: dictionary, stories, rules, system name (lossless import)
             keep = {k: m[k] for k in ("system", "dictionary", "stories", "rules", "profile", "physical", "ai") if m.get(k)}
-            keep["lang"], keep["levels"], keep["notation"] = m.get("lang", "pt"), m.get("levels", "context-is-0"), m.get("notation", "yourdon")
+            keep["lang"], keep["levels"], keep["notation"] = m.get("lang", "en"), m.get("levels", "neutral"), m.get("notation", "yourdon")
             meta = [f'<mxCell id="dfd_meta" value="{xesc(json.dumps(keep, ensure_ascii=False), {chr(34): "&quot;"})}" '
                     'style="dfdMeta=1;text;html=0;" vertex="1" parent="1" visible="0">'
                     '<mxGeometry x="0" y="0" width="10" height="10" as="geometry"/></mxCell>']
@@ -1110,7 +1140,7 @@ def to_drawio(m):
                          f'vertex="1" parent="1"><mxGeometry x="40" y="{round(bottom + 30)}" width="700" height="18" as="geometry"/></mxCell>')
         if copies and not m.get("legend", True):
             note = {"pt": "* elemento repetido para evitar cruzamentos", "en": "* element drawn more than once to avoid crossing lines",
-                    "ru": "* элемент нарисован повторно, чтобы линии не пересекались"}[m.get("lang", "pt") if m.get("lang") in ("pt", "en", "ru") else "pt"]
+                    "ru": "* элемент нарисован повторно, чтобы линии не пересекались"}[m.get("lang", "en") if m.get("lang") in ("pt", "en", "ru") else "en"]
             cells.append(f'<mxCell id="dupnote" value="{xesc(note)}" style="text;html=1;align=left;fontSize=11;fontColor=#666666;" '
                          f'vertex="1" parent="1"><mxGeometry x="40" y="50" width="420" height="20" as="geometry"/></mxCell>')
         out.append(f'<diagram id="p{di}" name="{xesc(title, {chr(34): "&quot;"})}"><mxGraphModel dx="1200" dy="800" grid="1" gridSize="10" '
@@ -1682,7 +1712,7 @@ def import_drawio(paths):
     elif any(e_ == "0" and re.search(r"(n[íi]vel|level|уровень|diagram)\s*0", t_, re.I) for e_, t_ in titles):
         m["levels"] = "context-then-0"
     else:
-        m["levels"] = "context-is-0" if m["lang"] == "pt" else "context-then-0"
+        m["levels"] = "neutral"                           # titles say what the page shows; no guessing
     if gane_votes > 0: m["notation"] = "gane-sarson"
     m.update({k: v for k, v in meta_found.items() if v})   # written by dfd.py: exact values beat detection
     return m, notes
@@ -2146,7 +2176,7 @@ def main():
     im = sub.add_parser("import"); im.add_argument("files", nargs="+"); im.add_argument("-o", "--out")
     im.add_argument("--check", action="store_true")
     im.add_argument("--lang", choices=["pt", "en", "ru"], help="override the detected label language")
-    im.add_argument("--levels", choices=["context-is-0", "context-then-0"], help="override the detected level naming")
+    im.add_argument("--levels", choices=["context-is-0", "context-then-0", "neutral"], help="override the detected level naming")
     for sp in (c, g, mm, tb, sr, mt, li, im):
         sp.add_argument("--rules", help="house rules of the course/team (JSON), see references/house-rules.md")
     a = ap.parse_args()

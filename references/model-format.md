@@ -31,7 +31,8 @@ One file describes every level. Write flows explicitly per diagram: the parent a
 ```
 This block is valid JSON: copy it as a start (it is deliberately incomplete, so `check` will report what is missing).
 - `lang`: pt | en | ru (page titles, legend, tables, verb heuristic).
-- `levels`: `context-is-0` (Nível 0 = contexto) | `context-then-0` (context, Level 0, Level 1).
+- `levels`: `context-is-0` (Nível 0 = contexto) | `context-then-0` (context, Level 0, Level 1) | `neutral` (default: "Context diagram", "Diagram 0 – first decomposition", "Decomposition of process 2.0"; use it when no convention is known).
+- `lang` defaults to `en`. Unknown values of `lang`, `levels`, `notation` are refused with a message.
 - `notation`: `yourdon` (circles) | `gane-sarson` (rounded boxes, `D1 | name` stores).
 - `expands`: `null` = context diagram; `"0"` = first decomposition (processes 1, 2, 3 shown as 1.0, 2.0, 3.0); `"2"` = decomposition of process 2 (2.1, 2.2...).
 
