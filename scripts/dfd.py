@@ -1058,15 +1058,35 @@ def crosses(m, f):
 
 # ----------------------------------------------------------------- tables for reports and reviews
 
+TABLE_T = {
+    "pt": ("Dicionário de dados", "Nome", "Composição", "Tipo", "Matriz CRUD (processo × depósito)", "Processo",
+           "Lista de eventos (rascunho - confirmar)", "Evento / gatilho", "Tipo", "Resposta (processo)", "Saídas",
+           "fluxo", "depósito", "externo", "temporal?", "C = cria, R = lê, U = atualiza, D = apaga/arquiva, W = escreve (C ou U: confirmar)",
+           "Nenhum processo apaga ou arquiva {s}: quanto tempo se guardam os dados?", "Nenhum processo usa"),
+    "en": ("Data dictionary", "Name", "Composition", "Kind", "CRUD matrix (process × store)", "Process",
+           "Event list (draft - confirm)", "Event / trigger", "Type", "Response (process)", "Outputs",
+           "flow", "store", "external", "temporal?", "C = create, R = read, U = update, D = delete/archive, W = write (C or U: confirm)",
+           "No process deletes or archives {s}: how long is the data kept?", "No process uses"),
+    "ru": ("Словарь данных", "Имя", "Состав", "Тип", "Матрица CRUD (процесс × хранилище)", "Процесс",
+           "Список событий (черновик - проверить)", "Событие / триггер", "Тип", "Ответ (процесс)", "Выходы",
+           "поток", "хранилище", "внешнее", "по времени?", "C = создаёт, R = читает, U = изменяет, D = удаляет/архивирует, W = пишет (C или U: уточнить)",
+           "Ни один процесс не удаляет и не архивирует {s}: сколько хранятся данные?", "Не используется процессами"),
+}
+OP_HINT = [("C", r"\b(new|novo|nova|novos|novas|nov[ыо]|создан|registo novo|inscri)"),
+           ("D", r"\b(cancel|delete|remov|apag|elimin|arquiv|archiv|purge|удал|архив|отмен)"),
+           ("U", r"\b(updat|atualiz|alter|status|estado|changed|измен|обновл)")]
+
+def crud_op(f, write):
+    if f.get("op"): return str(f["op"]).upper()
+    if not write: return "R"
+    n = norm(f.get("name", ""))
+    for op, rx in OP_HINT:
+        if re.search(rx, n): return op
+    return "W"
+
 def to_tables(m):
     out = []
-    T = {"pt": ("Dicionário de dados", "Nome", "Composição", "Tipo", "Matriz CRUD (processo × depósito)", "Processo",
-                "Lista de eventos (candidatos - confirmar)", "Evento / gatilho", "Tipo", "Resposta (processo)", "Saídas",
-                "fluxo", "depósito", "externo", "temporal ou interno?"),
-         "en": ("Data dictionary", "Name", "Composition", "Kind", "CRUD matrix (process × store)", "Process",
-                "Event list (candidates - confirm)", "Event / trigger", "Type", "Response (process)", "Outputs",
-                "flow", "store", "external", "temporal or internal?")}
-    t = T.get(m.get("lang"), T["en"] if m.get("lang") == "en" else T["pt"])
+    t = TABLE_T.get(m.get("lang"), TABLE_T["en"])
     # dictionary
     out += [f"## {t[0]}", "", f"| {t[1]} | {t[2]} | {t[3]} |", "|---|---|---|"]
     names = {}
@@ -1079,32 +1099,37 @@ def to_tables(m):
     for n in sorted(names, key=norm):
         comp = next((v for k, v in m["dictionary"].items() if norm(k) == norm(n)), "?")
         out.append(f"| {n} | {comp.replace('|', chr(92) + '|')} | {names[n]} |")
-    # CRUD
-    rw = {}
-    for d in m["diagrams"]:
-        for f in d["flows"]:
-            a, b = f["from"], f["to"]
-            if a in d["processes"] and b in m["stores"]: rw.setdefault((a, b), set()).add("W")
-            if b in d["processes"] and a in m["stores"]: rw.setdefault((b, a), set()).add("R")
+    # CRUD, from the leaf processes
+    ops = {}
+    for f in flatten(m):
+        a, b = f["from"], f["to"]
+        if kind_any(m, a) == "process" and b in m["stores"]: ops.setdefault((a, b), set()).add(crud_op(f, True))
+        if kind_any(m, b) == "process" and a in m["stores"]: ops.setdefault((b, a), set()).add(crud_op(f, False))
     stores = list(m["stores"])
-    procs = sorted({p for p, _ in rw}, key=lambda p: [int(x) for x in p.split(".")] if p.replace(".", "").isdigit() else [0])
+    procs = sorted({p for p, _ in ops}, key=lambda p: [int(x) for x in p.split(".")] if p.replace(".", "").isdigit() else [0])
     if procs:
-        out += ["", f"## {t[4]}", "", "W = write (create/update), R = read", "",
+        order = "CRUDW"
+        out += ["", f"## {t[4]}", "", t[15], "",
                 "| " + t[5] + " | " + " | ".join(f"{s_} {m['stores'][s_]}" for s_ in stores) + " |",
                 "|---" * (len(stores) + 1) + "|"]
         for p in procs:
-            out.append(f"| {label(m, p)} | " + " | ".join("".join(sorted(rw.get((p, s_), ""), reverse=True)) for s_ in stores) + " |")
-        empty = [s_ for s_ in stores if not any((p, s_) in rw for p in procs)]
-        if empty: out.append(f"\nNo process uses: {', '.join(empty)}")
-    # events
-    d0 = next((d for d in m["diagrams"] if d["expands"] == "0"), None)
+            out.append(f"| {label(m, p)} | " + " | ".join("".join(sorted(ops.get((p, s_), ""), key=order.index)) for s_ in stores) + " |")
+        empty = [s_ for s_ in stores if not any((p, s_) in ops for p in procs)]
+        if empty: out.append(f"\n{t[17]}: {', '.join(empty)}")
+        for s_ in stores:
+            if s_ not in empty and not any("D" in ops.get((p, s_), ()) for p in procs):
+                out.append("\n" + t[16].format(s=f"{s_} {m['stores'][s_]}"))
+    # events: one row per trigger (each inbound entity flow), plus one per process that only reads stores
+    d0 = next((d for d in m["diagrams"] if d["expands"] == "0"), None) or (m["diagrams"][0] if flat(m) else None)
     if d0:
         out += ["", f"## {t[6]}", "", f"| {t[7]} | {t[8]} | {t[9]} | {t[10]} |", "|---|---|---|---|"]
         for p, nm in d0["processes"].items():
-            trig = [f"{m['entities'][f['from']]}: {f['name']}" for f in d0["flows"] if f["to"] == p and f["from"] in m["entities"]]
-            outs = [f"{f['name']} → {m['entities'][f['to']]}" for f in d0["flows"] if f["from"] == p and f["to"] in m["entities"]]
-            typ = t[13] if trig else t[14]
-            out.append(f"| {'; '.join(trig) or '—'} | {typ} | {disp_pid(p)} {nm} | {'; '.join(outs) or '—'} |")
+            outs = "; ".join(f"{f['name']} → {m['entities'][f['to']]}" for f in d0["flows"] if f["from"] == p and f["to"] in m["entities"]) or "—"
+            trig = [f for f in d0["flows"] if f["to"] == p and f["from"] in m["entities"]]
+            for f in trig:
+                out.append(f"| {m['entities'][f['from']]}: {f['name']} | {t[13]} | {disp_pid(p)} {nm} | {outs} |")
+            if not trig:
+                out.append(f"| ? | {t[14]} | {disp_pid(p)} {nm} | {outs} |")
     return "\n".join(out) + "\n"
 
 STRIDE = {"entity": "S R", "process": "S T R I D E", "store": "T R I D", "flow": "T I D"}

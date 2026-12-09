@@ -9,6 +9,7 @@
 | Login | Email + Password | flow |
 | Order | Customer id + {Product id + Quantity} + Delivery address | flow |
 | Order confirmation | Order number + Total + Expected date | flow |
+| Order number | * generated: next number when an order is taken * |  |
 | Orders | {@Order number + Customer id + {Product id + Quantity} + Status} | store |
 | Payment request | Order number + Total | flow |
 | Payment result | Order number + [Paid \| Refused] | flow |
@@ -22,20 +23,27 @@
 
 ## CRUD matrix (process × store)
 
-W = write (create/update), R = read
+C = create, R = read, U = update, D = delete/archive, W = write (C or U: confirm)
 
 | Process | D1 Products | D2 Orders | D3 Customers |
 |---|---|---|---|
-| 1.0 Authenticate customer |  |  | WR |
-| 2.0 Take order | R | W |  |
-| 3.0 Take payment |  | W |  |
-| 4.0 Fulfil order | W | WR |  |
+| 1.0 Authenticate customer |  |  | CR |
+| 2.0 Take order | R | C |  |
+| 3.0 Take payment |  | U |  |
+| 4.0 Fulfil order | W | RU |  |
 
-## Event list (candidates - confirm)
+No process deletes or archives D1 Products: how long is the data kept?
+
+No process deletes or archives D2 Orders: how long is the data kept?
+
+No process deletes or archives D3 Customers: how long is the data kept?
+
+## Event list (draft - confirm)
 
 | Event / trigger | Type | Response (process) | Outputs |
 |---|---|---|---|
-| Customer: Registration; Customer: Login | external | 1.0 Authenticate customer | — |
+| Customer: Registration | external | 1.0 Authenticate customer | — |
+| Customer: Login | external | 1.0 Authenticate customer | — |
 | Customer: Order | external | 2.0 Take order | — |
 | Payment provider: Payment result | external | 3.0 Take payment | Payment request → Payment provider; Order confirmation → Customer |
 | Warehouse staff: Shipping notice | external | 4.0 Fulfil order | Pick list → Warehouse staff |
