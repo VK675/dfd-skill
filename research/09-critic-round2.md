@@ -1,6 +1,6 @@
 # 09 - Independent skill critic, round 2 (2026-12-09)
 
-Scorecard: checker 7 · theory 7 · coach 7 · elicitation 7 · readability 7 · robustness 5 · docs 6 · engineer 5 · generality 6 · competitiveness 7. Mutations: 31 of 44 caught cleanly.
+Scorecard: checker 7 · theory 7 · coach 7 · elicitation 7 · readability 7 · robustness 5 · docs 6 · engineer 5 · generality 6 · competitiveness 6 (final version: lowered after checking STRIDE-GPT and Threagile READMEs). Mutations: 31 of 44 caught cleanly.
 
 ## TODO (worst first) - none fixed yet
 1. blocker: `grade` crashes on one bad .drawio (ET.ParseError not caught) → catch ParseError/OSError per file, "unreadable" row.
@@ -37,5 +37,5 @@ Agent tool permissions / write actions without human approval; LLM provider rete
 2. Executable stories: replay with store state and field tokens; export stories as acceptance tests / Gherkin.
 3. Personalised drills after grade: each student's top mistake transplanted into a neutral domain, localised.
 
-Competitors: OWASP pytm (LLM/Agent elements, LLM01–10, 115 threats), Threat Dragon 2.6 (PLOT4ai), Threagile, STRIDE-GPT / Threat Thinker (DFD from image), VP/Miro AI, jgraph drawio-mcp, flow skill. Academic: arXiv 2511.17515 (104 student corrections of AI DFDs: structural 30 %, completeness 27 %, semantic 26 %, notation 15 %).
+Competitors: OWASP pytm (LLM/Agent elements, LLM01–10, 115 threats), Threat Dragon 2.6 (PLOT4ai), Threagile, STRIDE-GPT (OWASP LLM Top 10 + agentic top risks, draw.io editor parsed for components/boundaries, DFD from text or image, attack trees, DREAD, repo analysis), Threat Thinker (DFD from image), VP/Miro AI, jgraph drawio-mcp, flow skill. Academic: arXiv 2511.17515 (104 student corrections of AI DFDs: structural 30 %, completeness 27 %, semantic 26 %, notation 15 %).
 Confirmed fixed from round 1: #2 #3 #4 #5 #6 #8 #10 #12 #13 #16 #19 #21 (#23 docs). Partly: #1 #7 #9 #11 #17 #18 #20 #22 #25.
