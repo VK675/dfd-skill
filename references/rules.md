@@ -62,6 +62,14 @@ N01 uses a verb lexicon (en, ~250 business verbs), the infinitive endings (pt -a
 | D02 | A dictionary entry is used by no flow or store: typo or renamed flow. |
 | D03 | A store has no entry (`Store = {record fields}`): its fields are what the ER model will need. |
 
+## Engineer annotations (E), only when the model has boundaries or flow annotations
+
+| Code | Sev | Meaning |
+|---|---|---|
+| E01 | warn | A flow crosses a trust boundary with neither `protocol` nor `auth`: how is it carried, and who proves who they are? |
+| E02 | error (info with `accepted_risk`) | A flow with a data class (`data`) crosses a boundary with `"encrypted": false`. Encrypt in transit or record the accepted risk, owner and review date. |
+| E03 | warn | A child flow refines a classified parent flow but has a different (or no) class: classification must survive decomposition. |
+
 ## Field ledger (G), info level, own method
 
 | Code | Meaning |

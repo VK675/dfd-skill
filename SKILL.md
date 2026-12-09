@@ -15,12 +15,13 @@ Files (read only what the current step needs):
 | `references/theory.md` | explaining levels, notations, rules, related models; worked example |
 | `references/rules.md` | reviewing: every rule code the checker prints, plus the checks only a human can do |
 | `references/intake.md` | Step 0 and checkpoints: questions about the *job* (purpose, help level, conventions, deliverable) |
+| `references/house-rules.md`, `rules/` | make `check`/`drawio`/`import` follow a course's or team's own conventions (`--rules file.json`) |
 | `references/questions.md` | interviewing about the *system* before drawing; validating a draft |
 | `references/visual.md` | readability rules and the layout workflow (`layout`, `metrics`, `dfd-viewer`) |
 | `references/approaches.md` | the skill's own methods: field ledger (G01), `lineage`, `stories`, round-trip `diff`, layout search, help ladder, boundary tests |
 | `references/industry.md` | engineer mode: threat modeling, trust boundaries, compliance, keeping DFDs alive |
 | `references/model-format.md` | writing the JSON model the scripts read |
-| `scripts/dfd.py` | `check`, `layout`, `drawio`, `mermaid`, `metrics`, `import`, `tables` (dictionary, CRUD, event list), `stride`, `lineage`, `stories`, `diff` (stdlib Python 3.9+) |
+| `scripts/dfd.py` | `check`, `layout`, `drawio`, `mermaid`, `metrics`, `import`, `sync`, `tables` (dictionary, CRUD, event list), `stride` (`--privacy` = LINDDUN), `lineage`, `stories`, `diff`, `grade` (stdlib Python 3.9+; `python3 scripts/dfd.py -h` lists them) |
 | `scripts/preview.py` | render a .drawio to PNG so you can look at your own output |
 | `agents/dfd-critic.md`, `agents/dfd-stakeholder.md`, `agents/dfd-viewer.md` | fresh-eyes review; role-played interviewee; fresh reader of a rendered PNG |
 | `agents/dfd-skill-critic.md` | independent critic of this skill itself (black-box, adversarial, competitors); for maintainers |
@@ -32,17 +33,16 @@ Paths are relative to this skill's folder.
 
 ## Step 0 - settle four things before anything else
 
-Ask in one short message, offering defaults so the user can answer "ok" (full list with defaults, later questions and the help ladder: `references/intake.md`, U1–U4 now, the rest when they matter):
+Ask these four (`references/intake.md` U1–U4) in one short message, each with a default so the user can answer "ok". Ask the rest of intake.md only when it starts to matter.
 
-1. **Purpose and help level.** Learning the concept / a school or university assignment / a real system (design review, threat model, compliance)? And how much should you do: teach / coach / review / draft?
-   - **Graded or practice work → coach mode** (below). Do not produce the diagram the user is supposed to produce.
-   - Real system or explicit "draw it for me" → build mode.
-2. **Level naming.** Two conventions exist and students lose marks mixing them:
-   - `context-is-0` (most Portuguese/Brazilian courses, Lucidchart, Miro): **Nível 0 = Diagrama de Contexto**, Nível 1 = first decomposition.
-   - `context-then-0` (DeMarco, Yourdon, most English textbooks): Context diagram, then **Level 0 / Diagram 0** = first decomposition.
-   If unsure, use the course template's wording; otherwise label diagrams by content ("Diagrama de contexto", "Decomposição do processo 2").
-3. **Notation.** Yourdon–DeMarco (process = circle, store = two parallel lines) or Gane–Sarson (process = rounded rectangle with id strip, store = open-ended box with D1). Default: whatever the course examples use; else Yourdon.
-4. **Language** of labels (pt / en / ru) and how many levels are required.
+1. **Purpose (U1).** Understanding DFDs / an assignment / a real system (design review, threat model, audit, onboarding)? Graded work → **coach mode** (below): never produce the diagram the student must produce.
+2. **Help level (U2).** teach / coach / review / draft. Default: coach for graded work, draft otherwise. Stay on that rung until the user moves (the help ladder in intake.md). For graded work also ask whether the course allows AI help (U13).
+3. **Material (U3).** Brief, interview notes, teacher template or rubric, an old diagram, code? Read them before asking anything else.
+4. **Conventions (U4).** Language of labels; what "level 0" means; notation.
+   - `context-is-0`: **Nível 0 / Level 0 = the context diagram**, Level 1 = first decomposition (Lucidchart, Visual Paradigm, Miro and many courses).
+   - `context-then-0`: Context diagram, then **Level 0 / Diagram 0** = first decomposition (DeMarco, Yourdon and many textbooks).
+   - Notation: Yourdon–DeMarco (circle; store = two parallel lines) or Gane–Sarson (rounded rectangle with id strip; store = open box with D1).
+   No template and no answer: do **not** guess from the language. Title pages by content ("Context diagram", "Diagram 0 – first decomposition") and note the choice under Assumptions. Course rules that differ from the textbook go in a house-rules file (`references/house-rules.md`) so the checker follows them.
 
 Skip any question the conversation, the assignment text or an existing diagram already answers. If an assignment/brief exists, read it first (document analysis) and ask only about gaps.
 
@@ -70,24 +70,22 @@ Use `references/questions.md`. Order: boundary → entities → events (includin
 - For practice, the user can interview a simulated employee: spawn the `dfd-stakeholder` agent with the case brief (only if the user wants that).
 
 ### Build - produce the diagrams
-1. Write the model JSON (`references/model-format.md`): entities, stores, data dictionary, one diagram per level with explicit flows.
-2. `python3 scripts/dfd.py check model.json` → fix every error; consider each warning and note.
-   Then `python3 scripts/dfd.py stories model.json` (every story walks through; processes no story touches are questioned) and, for key outputs, `python3 scripts/dfd.py lineage model.json "Output flow"` (each field traced to where it enters, is calculated, or a grey hole).
-3. Read the result as a human too: the checker cannot see grey holes, physical details, vague names, missing events or wrong boundaries (`references/rules.md`, section H).
-4. Output:
-   - draw.io: `python3 scripts/dfd.py drawio model.json -o name.drawio` (one page per level; busy entities are duplicated and marked `*`).
-   - Mermaid: `python3 scripts/dfd.py mermaid model.json -o name.md` (for Obsidian, GitHub, docs).
-   Before step 4, lay out the pages: `python3 scripts/dfd.py layout model.json --write` (every decomposition page without `"positions"`: dozens of grid layouts with and without copies of busy entities/stores, run in parallel and judged by the real page metrics; 20 s–3 min). It keeps trust zones free of foreign elements. `--diagram N --all` redoes one page.
-5. Look at it: `python3 scripts/dfd.py metrics model.json` (targets: 0 crossings, 0 lines through shapes, 0 labels on shapes, 0 zone intruders), then `python3 scripts/preview.py name.drawio` and Read the PNGs (the window is sized to each page). For a report use `--scale 2`.
-   Before delivering a dense page, give the PNG to the `dfd-viewer` agent (fresh reader, path-tracing tasks) when its fresh eyes can change the result; keep a fix only if `metrics` stays as good and the reader's problems go away (`references/visual.md`). Last touches: `"label_at"` on one flow, or swap two cells in `"positions"` (`references/model-format.md`). Tell the user that dragging shapes in draw.io is fine; the model stays the source of truth.
-6. Deliver with: the data dictionary, the event list, the CRUD matrix (`python3 scripts/dfd.py tables model.json -o tables.md` drafts all three: fill every `?` and confirm the event types), the assumptions, and a short "how to read it" paragraph per level (one sentence per flow if the course template asks for it).
-   Page titles follow `levels`; to match a course's own wording exactly, set `"title"` on a diagram in the model.
+1. **Model.** Write the model JSON (`references/model-format.md`): entities, stores, data dictionary, one diagram per level with explicit flows, and the user's `"stories"`. Course conventions: `"rules"` or `--rules file.json` (`references/house-rules.md`).
+2. **Check.** `python3 scripts/dfd.py check model.json` → fix every error; consider each warning and note. Then `python3 scripts/dfd.py stories model.json` (every story walks through; processes no story touches are questioned) and, for key outputs, `python3 scripts/dfd.py lineage model.json "Output flow"` (each field traced to where it enters, is calculated, or a grey hole).
+3. **Human pass.** The checker cannot see wrong boundaries, missing events, physical details it has no word for, or names that are correct but unclear (`references/rules.md`, section H).
+4. **Lay out.** `python3 scripts/dfd.py layout model.json --write`: every decomposition page without `"positions"` gets dozens of grid layouts (with and without copies of busy entities/stores) run in parallel and judged by the real page metrics (20 s–3 min). The context page has its own layout. Redo one page: `--diagram N --all`, where N is the page's index in `diagrams` (0 = first).
+5. **Output.**
+   - draw.io: `python3 scripts/dfd.py drawio model.json -o name.drawio` (one page per level; copies of busy elements marked `*`; ids, zones, annotations and the dictionary are embedded so `import` reads the file back without loss).
+   - Mermaid: `python3 scripts/dfd.py mermaid model.json -o name.md` (Obsidian, GitHub, docs; shapes approximated).
+6. **Look at it.** `python3 scripts/dfd.py metrics model.json` (targets: 0 crossings, 0 lines through shapes, 0 labels on shapes, 0 zone intruders), then `python3 scripts/preview.py name.drawio` and Read the PNGs (`--scale 2` for a report). Before delivering a dense page, give the PNG to the `dfd-viewer` agent when fresh eyes can change the result; for a stronger test ask it for a transcription and run `dfd.py diff model.json reading.txt --diagram N` (`references/approaches.md` §4). Last touches: `"label_at"` on one flow, or swap two cells in `"positions"`. If the user drags shapes in draw.io, `python3 scripts/dfd.py sync model.json edited.drawio --write` takes the new places back into the model and lists any content they changed.
+7. **Deliver** with: the data dictionary, the event list, the CRUD matrix (`python3 scripts/dfd.py tables model.json -o tables.md` drafts all three: fill every `?`, confirm event types and C/U/D), the assumptions, and a short "how to read it" paragraph per level (one sentence per flow if the course template asks for it). Page titles follow `levels`; to match a course's own wording exactly, set `"title"` on a diagram.
 
 ### Review - check an existing DFD
 - **.drawio file:** `python3 scripts/dfd.py import file.drawio [level1.drawio ...] --check -o model.json`. The import notes catch drawing problems the rules cannot: arrows not attached to shapes, labels that are loose text boxes instead of arrow labels, two-headed arrows, flowchart diamonds, unnumbered processes. Shapes are classified by style (ellipse/rounded = process, partialRectangle/cylinder = store, other boxes = entity): confirm the classification with the user if the notation is unusual.
 - **Image or PDF:** read it, transcribe into the model JSON yourself (say what you read), then run `check`.
 - **Text/table description:** same, transcribe then check.
 - Then the human pass (`references/rules.md` H-checks) and the walkthrough questions (`references/questions.md` §Validation). If the brief or interviews give cases, write them as `"stories"` and run `dfd.py stories`; for an output whose content looks wrong, `dfd.py lineage` shows where each field would have to come from.
+- **Teacher with many files:** `python3 scripts/dfd.py grade *.drawio -o reports/ --rules course.json [--reference teacher.json]` writes one report per student (top problems first, then the rest, then drawing notes) and `_class.md` with the most common problems. Read a few reports before sending: the checker's limits (section H of rules.md) still apply.
 - Comparing versions, or a student's model with a reference answer: `dfd.py diff old.json new.json` (matches by names, so ids may differ).
 - **Brief coverage:** list the events, outputs and nouns the brief / interviews mention and tick each against the diagram; then the reverse: every flow and process should trace back to a source line. Missing items are gaps; untraceable ones are scope creep (ask, do not delete).
 - A .drawio written by `dfd.py` itself has no drawing notes by construction: judge only content.
@@ -103,7 +101,7 @@ When a system already exists, compare its real boundary with the context diagram
 4. Coach mode: boundary flows only. Do not derive internal processes or stores from the code for the student, that would hand them their level 1.
 
 ### Engineer mode (real systems)
-Read `references/industry.md`. Usually one or two levels, scoped to one feature or service. Add on demand: trust boundaries, flow annotations (data type, protocol, authentication, encryption), data classification (PII, card data, secrets), STRIDE per element / per boundary-crossing flow ending in work items, compliance maps (PCI DSS 1.2.4 account-data flows, GDPR Article 30 records). In the model: `boundaries` (named zones with member ids; processes inherit their parent's zone) and per-flow `data`, `protocol`, `auth`, `encrypted` (see `references/model-format.md`). The .drawio then shows dashed zones and red boundary-crossing flows; `python3 scripts/dfd.py stride model.json -o threats.md` gives the worksheet (every element + every crossing flow, STRIDE letters to consider, columns for threat / mitigation / owner). Keep the diagram in the repo (Mermaid or the JSON model), with owner and date, and refresh it when a new service, data path, boundary or third party appears.
+Read `references/industry.md`. Usually one or two levels, scoped to one feature or service. Add on demand: trust boundaries, flow annotations (data type, protocol, authentication, encryption), data classification (PII, card data, secrets), STRIDE per element / per boundary-crossing flow ending in work items, compliance maps (PCI DSS 1.2.4 account-data flows, GDPR Article 30 records). In the model: `boundaries` (named zones with member ids; processes inherit their parent's zone) and per-flow `data`, `protocol`, `auth`, `encrypted` (see `references/model-format.md`). For component diagrams without levels set `"profile": "threat-model"` (free ids like `api`, no numbering or context rules; `rules/threat-model.json`). The .drawio shows dashed zones and red boundary-crossing flows. `check` adds E01 (crossing flow with no protocol/auth), E02 (classified data in plaintext across a boundary, unless `"accepted_risk"` names an owner) and E03 (a child flow lost its parent's data class). `python3 scripts/dfd.py stride model.json -o threats.md` gives the worksheet: every leaf element and every leaf crossing flow, zone, data class (stores inherit the classes written into them), STRIDE letters and **candidate threats** derived from the annotations, to confirm or drop; `--privacy` gives LINDDUN instead. Keep the diagram in the repo (Mermaid or the JSON model), with owner and date, and refresh it when a new service, data path, boundary or third party appears.
 
 ## Coach mode (assignments, learning)
 

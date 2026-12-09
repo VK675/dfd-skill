@@ -5,29 +5,35 @@ One file describes every level. Write flows explicitly per diagram: the parent a
 ```json
 {
   "system": "Sistema de Gestão da Biblioteca Escolar",
-  "lang": "pt",                      // pt | en | ru  - page titles and legend
-  "levels": "context-is-0",          // context-is-0 (Nível 0 = contexto) | context-then-0 (context, Level 0, Level 1)
-  "notation": "yourdon",             // yourdon (circles) | gane-sarson (rounded boxes, D1 | name stores)
+  "lang": "pt",
+  "levels": "context-is-0",
+  "notation": "yourdon",
   "entities": { "LEI": "Leitor", "BIB": "Bibliotecário" },
   "stores":   { "D1": "Livros", "D2": "Leitores" },
   "dictionary": {
     "Pedido de empréstimo": "Cartão de leitor + Cota do livro",
-    "Livros": "{Cota + Título + Autor + Estado do exemplar}"
+    "Livros": "{Cota + Título + Autor + Estado do exemplar}",
+    "Data limite": "* calculado: data de empréstimo + 15 dias *"
   },
   "diagrams": [
-    { "expands": null,               // context diagram
+    { "expands": null,
       "processes": { "0": "Sistema de Gestão da Biblioteca Escolar" },
       "flows": [ ["LEI", "0", "Pedido de empréstimo"], ["0", "LEI", "Comprovativo de empréstimo"] ] },
-    { "expands": "0",                // first decomposition: processes 1, 2, 3 (drawn as 1.0, 2.0, 3.0)
+    { "expands": "0",
       "processes": { "1": "Registar livro", "2": "Emprestar livro" },
       "flows": [ ["LEI", "2", "Pedido de empréstimo"], ["D1", "2", "Estado do exemplar"] ] },
-    { "expands": "2",                // decomposition of process 2: 2.1, 2.2 ...
+    { "expands": "2",
       "processes": { "2.1": "Validar leitor", "2.2": "Verificar exemplar" },
       "flows": [ ["LEI", "2.1", "Cartão de leitor"] ] }
-  ]
+  ],
+  "stories": [ { "name": "Empréstimo normal", "flows": ["Pedido de empréstimo", "Comprovativo de empréstimo"] } ]
 }
 ```
-(Comments above are for reading only; JSON files cannot contain them.)
+This block is valid JSON: copy it as a start (it is deliberately incomplete, so `check` will report what is missing).
+- `lang`: pt | en | ru (page titles, legend, tables, verb heuristic).
+- `levels`: `context-is-0` (Nível 0 = contexto) | `context-then-0` (context, Level 0, Level 1).
+- `notation`: `yourdon` (circles) | `gane-sarson` (rounded boxes, `D1 | name` stores).
+- `expands`: `null` = context diagram; `"0"` = first decomposition (processes 1, 2, 3 shown as 1.0, 2.0, 3.0); `"2"` = decomposition of process 2 (2.1, 2.2...).
 
 Rules of the format:
 - Ids: entities any short code; stores `D1, D2…`; processes `0` (whole system), then `1, 2, 3`, then `2.1, 2.2`, then `2.1.1`. Output shows `1.0, 2.0` for first-level ids.
@@ -39,8 +45,11 @@ Rules of the format:
 - Optional per diagram: `"title"` overrides the generated page title (use the course's exact wording).
 - Optional per diagram: `"positions": {"1": [330, 100], "CLI": [40, 120], "CLI#1": [1230, 130], "D2": [580, 300]}` (top-left corners, px). Use it when the automatic layout tangles a dense diagram: lay processes in columns, stores between the processes that share them, entities on the outside. Every element on that page needs a position. Extra keys `ID#k` draw copies of an entity/store (marked `*`); each flow attaches to the copy nearest its other end. Sizes: process 130×130 (Gane–Sarson 150×100), entity 140×70, store 200×44.
 - Optional, top level: `"stories": [{"name": "Devolução com reserva", "flows": ["Devolução", "Exemplar disponível", "Aviso de disponibilidade"]}]`. Each story lists, in order, the flow names one real case travels through; consecutive flows must meet at a process (or the first writes a store the second reads). `dfd.py stories` replays them; see `references/approaches.md` §3.
+- Optional, top level: `"rules"` (house rules of a course/team, `house-rules.md`), `"physical": true` (a physical DFD: tool and medium names allowed, N09 off), `"profile": "threat-model"` (component DFD: free process ids such as `api`, one or more pages with `"expands": "0"` and no context page, no numbering/verb/context rules), `"version"` (printed in each page footer).
+- Optional per flow: `"op"`: `"C"`, `"U"` or `"D"` for a write to a store (CRUD matrix; otherwise guessed from the name: new/novo → C, cancel/apagar → D, status/atualiza → U, else W).
 - Optional, engineer mode:
   - `"boundaries": [{"name": "Internet (untrusted)", "members": ["CUS"]}, {"name": "Backend", "members": ["0", "D1"]}]`. Members are entity, store or process ids. A process inherits the zone of its nearest listed ancestor, so `"0"` puts every process inside. Zones are drawn as dashed boxes, and flows that cross them turn red.
-  - Per flow: `"data"` (classification: PII, secret, card data…), `"protocol"`, `"auth"`, `"encrypted": false` (shown as *plaintext*). They appear under the flow name as `[PII · HTTPS · session]`.
+  - Per flow: `"data"` (classification: PII, secret, card data…), `"protocol"`, `"auth"`, `"encrypted": false` (shown as *plaintext*), `"accepted_risk"` (who accepted a known weakness and until when; turns E02 into a note). They appear under the flow name as `[PII · HTTPS · session]`.
   - `examples/webshop.json` uses all of these.
-- `dfd.py import` writes this same format from a .drawio file (adds a `page` key that the checker ignores); it cannot know the dictionary, so add one before trusting balancing results.
+- `dfd.py drawio` embeds ids, zones, annotations, the dictionary, stories and rules in the file (hidden cell `dfdMeta`, style keys `dfdId`, `dfdData`...), so `dfd.py import` of a file it wrote gives the model back. `dfd.py sync model.json edited.drawio` copies shapes the user moved into `positions`.
+- `dfd.py import` writes this same format from a .drawio file (adds a `page` key that the checker ignores). For a hand-drawn file it cannot know the dictionary, so add one before trusting balancing results; it detects the label language, level naming (from page titles) and notation, overridable with `--lang` / `--levels`.

@@ -15,7 +15,7 @@
 | U1 | What is this for: understanding DFDs, an assignment, or a real system (design review, threat model, audit, onboarding)? | assignment if a course is mentioned, else real system | coach vs build vs engineer mode |
 | U2 | How much should I do? **teach** (explain + quiz) / **coach** (you draw, I give hints) / **review** (you draw, I mark it) / **draft** (I draw, you correct) | coach for graded work, draft otherwise | the help ladder below |
 | U3 | What do you already have: a brief, interview notes, a teacher's template or rubric, an old diagram, code? Send them. | nothing | document analysis first; fewer questions later |
-| U4 | Which conventions does your course/team use: what is "level 0" (the context diagram or the first decomposition), circles or rounded boxes, which language for labels? | follow the template; else context-is-0 in pt courses, context-then-0 in en; Yourdon | titles, shapes, language |
+| U4 | Which conventions does your course/team use: what is "level 0" (the context diagram or the first decomposition), circles or rounded boxes, which language for labels? | follow the template; with none, title pages by content ("Context diagram", "Diagram 0 – first decomposition") and record it; never infer the convention from the language: Lucidchart and Visual Paradigm call the context diagram Level 0 in English too | titles, shapes, language |
 
 ## Tier 2: ask when unknown and it matters
 
@@ -29,6 +29,13 @@
 | U10 | Does your course have house rules that differ from the textbook (stores on the context diagram, repeated entities allowed, store ids D1/F1/M1, numbering 1 vs 1.0, unnamed store flows)? | textbook rules | first review; ask instead of marking it wrong |
 | U11 | How well do you know DFDs already: first time / did one before / use them at work? | first time if a student | explanation depth, examples |
 | U12 | Deadline or time you have? | — | when the job is big; scope the help |
+| U13 | Does your course allow AI help, and must you declare it? | assume limited: coach, and remind them to declare | graded work, before choosing the help level |
+| U14 | Individual or group work? Which part is yours? | individual | group work: coach only their part |
+| U15 | Does your teacher draw external entities on lower-level diagrams? One arrow per message, or grouped flows? | entities drawn (marked * if repeated); one flow per message | before level 1 (house rules) |
+| U16 | Must the names match another deliverable (ER model, use cases, class diagram, report text)? | yes if one exists | before naming stores and flows |
+| U17 | Feedback form: all findings at once, the 3 most important first, or one at a time? | 3 first (coach reply format) | before the first review |
+| U18 | Where will it be seen: A4 print, slide, screen? Black and white? | A4, must survive grayscale | before layout, not only at delivery |
+| T1 | (teacher) Per-student reports, a class summary of common errors, or both? Rubric with weights? Your own reference model? | both; no weights | before `grade` |
 
 ## Tier 3: engineer mode
 
@@ -41,6 +48,11 @@
 | E5 | Where will the diagram live and who owns it (repo path, wiki, threat-model tool)? Format: Mermaid in git, JSON model, draw.io, Threat Dragon? | Mermaid + JSON in the repo |
 | E6 | Which data classes exist in your company (public / internal / confidential / PII / card data / secrets)? | PII, secret, card data, internal |
 | E7 | What is out of scope (shared platform, identity provider, cloud provider internals)? | shared platforms as external entities |
+| E8 | What are the crown jewels (the data or function whose loss hurts most), and who is the attacker: outsider, malicious tenant/customer, insider, compromised dependency? | customer PII and payments; outsider + compromised dependency | prioritises STRIDE rows |
+| E9 | Does an LLM, agent or ML model sit in a data path? Where do prompts, retrieved documents, tool outputs and training data come from, and what can its output trigger? | ask whenever "AI", "model" or "agent" appears | new trust boundaries: prompt injection, poisoning, excessive agency (OWASP LLM Top 10) |
+| E10 | Is there an existing threat model or DFD to update? What changed since: new service, third party, data class, boundary? | start fresh | delta modelling; `dfd.py diff old.json new.json` |
+| E11 | Where do findings go (Jira, GitHub issues) and who owns each? | GitHub issues, owner = service owner | a session is done only when work items exist (Microsoft SDL) |
+| E12 | Which jurisdictions and regulations apply (GDPR, HIPAA, PCI DSS, data residency)? | GDPR if EU users | classification tags, which crossings matter, art. 30 / PCI 1.2.4 views |
 
 ## Checkpoint questions (during the work)
 
