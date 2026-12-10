@@ -1122,6 +1122,19 @@ class ReviewFixes(unittest.TestCase):
             with open(model_path + ".bak", "rb") as f: self.assertEqual(f.read(), old)
             self.assertIn("model.json.bak", r.stdout)
 
+    def test_a_label_stack_gets_a_wider_grid(self):
+        # item D: six two-line labels between two processes stack in the gap between them, so the grid gets wider and
+        # taller; one flow between two processes keeps the default grid
+        def page(n):
+            flows = [{"from": "1", "to": "2", "name": f"Dados {k}", "protocol": "HTTPS", "auth": "token de sessão"} for k in range(n)]
+            return {"lang": "en", "notation": "gane-sarson", "entities": {}, "stores": {},
+                    "diagrams": [{"expands": "0", "processes": {"1": "Check order", "2": "Ship order"}, "flows": flows}]}
+        six, one = page(6), page(1)
+        gx, gy = dfd.label_grid(six, six["diagrams"][0])
+        self.assertGreater(gx, dfd.ARRANGE_GRID[0])
+        self.assertGreaterEqual(gy, 300)                 # six stacked labels of 42 px, plus the two 100 px shapes
+        self.assertEqual(dfd.label_grid(one, one["diagrams"][0]), dfd.ARRANGE_GRID)
+
 class FourLevels(unittest.TestCase):
     """A fourth page: the decomposition of process 2.1 of the library example. Balanced, drawn and read back without loss."""
     def model(self):
