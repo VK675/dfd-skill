@@ -1686,7 +1686,7 @@ def read_pages(path):
             pages.append((dg.get("name", f"Page-{len(pages)+1}"), gm))
     return pages
 
-def classify(style, value):
+def classify(style, value, gs=False):
     s = style or ""
     if s == "group" or s.startswith("group;"): return "group"
     if "dfdZone=1" in s: return "zone"
@@ -1699,11 +1699,13 @@ def classify(style, value):
     if "swimlane" in s or "shape=umlLifeline" in s: return "process"
     if "rounded=1" in s and re.match(r"^\s*(P?\d+(\.\d+)*)", value or ""): return "process"
     if re.match(r"^\s*(D|DS|M|F|T)\d+\s*([|:\-–]|\s)", value or ""): return "store_label"   # 'D1 | Pedidos' as a plain box
-    if PLAIN_GS_PROCESS.match(value or ""): return "process"   # hand-drawn Gane-Sarson: plain box, number on its own line ('1<br>Оформить', '0<hr>АИС')
+    if PLAIN_GS_PROCESS.match(value or "") or (gs and PLAIN_GS_ONELINE.match(value or "")):
+        return "process"   # hand-drawn Gane-Sarson: plain box, number first ('1<br>Оформить', or '1 Receber pedido' when the notation is forced)
     return "entity"
 
 TERMINATOR = re.compile(r"^\s*(in[ií]cio|fim|start|end|begin|stop|inicio|fin|comienzo|d[ée]but|anfang|ende|inizio|fine|начало|конец)\s*$", re.I)
 PLAIN_GS_PROCESS = re.compile(r"^\s*P?\d+(\.\d+)*\s*\n\S")
+PLAIN_GS_ONELINE = re.compile(r"^\s*P?\d+(\.\d+)*[\s.:-]+\S")
 
 PID = re.compile(r"^\s*P?(\d+(?:\.\d+)*)\.?\s*[-:–]?\s*(.*)$", re.S)
 
@@ -1749,10 +1751,19 @@ def import_drawio(paths, notation=None):
                 k_ = f"{k_}~{n_}"
             cells[k_] = c
         geo = {}
+        def _origin(cid_):
+            ox = oy = 0.0; seen_ = set()
+            par = cells.get(cid_, {}).get("parent")
+            while par in cells and par not in seen_ and cells[par].get("vertex") == "1":   # children: geometry is relative to the parent
+                seen_.add(par); pg = cells[par].find("mxGeometry")
+                if pg is not None: ox += float(pg.get("x", 0)); oy += float(pg.get("y", 0))
+                par = cells[par].get("parent")
+            return ox, oy
         for cid, c in cells.items():
             g = c.find("mxGeometry")
             if g is not None and c.get("vertex") == "1":
-                geo[cid] = tuple(float(g.get(k, 0)) for k in ("x", "y", "width", "height"))
+                ox_, oy_ = _origin(cid)
+                geo[cid] = (float(g.get("x", 0)) + ox_, float(g.get("y", 0)) + oy_, float(g.get("width", 0)), float(g.get("height", 0)))
         verts, texts, edges, elabels = {}, {}, {}, {}
         for cid, c in cells.items():
             if any(k_ in (c.get("style") or "") for k_ in ("dfdLegend=1", "dfdDeco=1", "dfdTitle=1")): continue   # key, footer, dividers, title
@@ -1764,7 +1775,7 @@ def import_drawio(paths, notation=None):
             if c.get("edge") == "1":
                 edges[cid] = c
             elif c.get("vertex") == "1":
-                k = classify(c.get("style"), val)
+                k = classify(c.get("style"), val, notation == "gane-sarson")
                 own_k = style_val(c.get("style"), "dfdKind")
                 if own_k in ("process", "entity", "store") and k not in ("zone", "group"): k = own_k   # written by dfd.py
                 if own_k == "offpage": k = "process"
@@ -1813,7 +1824,7 @@ def import_drawio(paths, notation=None):
             elif k == "entity" and "rounded=1" in (cells[cid].get("style") or "") and not PID.match(v):
                 # a rounded box with no number between processes, or between two entities, is a process too
                 kinds_ = [verts.get(o, ("",))[0] for o in nb.get(cid, ()) if o in verts]
-                if kinds_.count("process") >= 2 or kinds_.count("entity") >= 2:
+                if kinds_.count("entity") >= 2:
                     verts[cid] = ("process", v)
                     notes.append(f"{pname}: rounded box '{re.sub(chr(10), ' ', v)}' sits between processes or entities, so it was read as a "
                                  "process without a number: number it (1.0, 2.0...), or draw entities as plain boxes")

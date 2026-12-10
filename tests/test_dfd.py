@@ -614,6 +614,19 @@ class NotationOverride(unittest.TestCase):
             m, _ = dfd.import_drawio([p], "gane-sarson")
         self.assertEqual(m["notation"], "gane-sarson")
 
+class CriticRound5(unittest.TestCase):
+    def test_one_line_numbered_box_is_process_when_gane_sarson(self):
+        xml = ('<mxfile><diagram name="p"><mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>'
+               '<mxCell id="a" value="Cliente" style="rounded=0;" vertex="1" parent="1"><mxGeometry x="0" y="0" width="100" height="50" as="geometry"/></mxCell>'
+               '<mxCell id="b" value="1 Receber pedido" style="rounded=0;" vertex="1" parent="1"><mxGeometry x="200" y="0" width="100" height="80" as="geometry"/></mxCell>'
+               '</root></mxGraphModel></diagram></mxfile>')
+        with tempfile.TemporaryDirectory() as t:
+            p = os.path.join(t, "o.drawio")
+            with open(p, "w", encoding="utf-8") as f: f.write(xml)
+            m, _ = dfd.import_drawio([p], "gane-sarson")
+        self.assertIn("Receber pedido", [v for d_ in m["diagrams"] for v in d_["processes"].values()])
+        self.assertEqual(list(m["entities"].values()), ["Cliente"])
+
 class StoryOrder(unittest.TestCase):
     def test_write_then_reply_is_not_a_break(self):
         m = {"lang": "en", "entities": {"C": "Customer"}, "stores": {"S": "Orders"}, "dictionary": {},
