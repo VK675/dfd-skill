@@ -950,6 +950,12 @@ class ReviewFixes(unittest.TestCase):
         for name in ("Order management", "Route planner", "Fee calculation"):
             self.assertFalse(dfd.looks_like_verb(name, "en"), name)
 
+    def test_process_limit_message_states_the_working_range(self):
+        for lang in ("en", "pt", "ru"):
+            text = dfd_i18n.msg("R11.over", lang, n=10)
+            self.assertIn("3–9", text, lang)
+            self.assertNotIn("7±2", text, lang)
+
 class FourLevels(unittest.TestCase):
     """A fourth page: the decomposition of process 2.1 of the library example. Balanced, drawn and read back without loss."""
     def model(self):
