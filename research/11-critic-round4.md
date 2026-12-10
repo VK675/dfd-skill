@@ -2,7 +2,7 @@
 
 Scorecard: checker 6 · theory 8 · coach 7 · elicitation 8 · readability 7 · robustness 6 · docs 7 · engineer 6 · generality 6 · competitiveness 7. Fresh JSON mutations 16 caught / 4 partly / 9 missed. Round-3 claims: 17 true, 6 partly (#6 #7 #10 #20 #21 #25).
 
-## TODO (worst first) - not fixed yet (paused for the user's PSI work)
+## TODO (worst first) - not fixed yet (paused for other work)
 1. BLOCKER grade: Gane-Sarson drawn with plain boxes ("1<br>Оформить", "0<hr>АИС") → processes read as entities, 20 false errors; treat boxes labelled with a process number (0, 1, 1.1, P1) as processes; --notation for import/grade.
 2. swimlane/container around the system read as a process → container holding shapes = boundary/zone.
 3. unnumbered rounded box without a store read as entity → spread "process" label (rounded box linked to processes / between entities).
@@ -28,7 +28,7 @@ Scorecard: checker 6 · theory 8 · coach 7 · elicitation 8 · readability 7 ·
 23. Threat Dragon offered as output, no exporter → add export or drop the option.
 24. tables dictionary misses store flows.
 25. UTF-8 BOM refused, Latin-1 traceback → utf-8-sig + friendly error.
-Also: pt "data" = date in N07 (found on the user's PSI model: "Alteração de data").
+Also: pt "data" = date in N07 (found on a real student model: "Alteração de data").
 
 ## Questions to add
 shapes used for processes/stores/boundary (teacher/student); dashed entity→entity flows allowed (SSADM)?; where approvals are enforced (gateway/policy vs prompt); existing controls (mTLS, WAF, DLP, rate limits); shared processes/stores between tenants; queues/caches/backups/replicas (hidden stores, PCI 1.2.4); controller/processor + DPA + location per third party; full-language reports (Claude translates details); points per code / rubric file; course table layout for dictionary/event list; quick draft vs minutes of layout.

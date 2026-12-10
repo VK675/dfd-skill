@@ -15,7 +15,7 @@ Source status: only Wikipedia pages (https://en.wikipedia.org/wiki/Data-flow_dia
 ### Naming conflict (document both, ask/declare in every diagram)
 - **Convention A (DeMarco / Yourdon / Wikipedia / most Anglo textbooks):** context diagram = "context diagram" (some call it "Level -1" informally [?]); first decomposition = **Diagram 0 / Level 0 / DFD 0**; its children = Level 1 (diagrams named after parent process number: Diagram 1, Diagram 2 ...). Parent process "0" is the whole system. [W][K]
 - **Convention B (Lucidchart, Miro, Visual Paradigm, many Portuguese/Brazilian courses and web guides):** **Level 0 = context diagram** (single process); Level 1 = first decomposition; Level 2 = decomposition of a level-1 process. [W: lucid/miro PT result says "DFD de nível 0 é o diagrama de contexto"]
-- Kendall & Kendall use "context diagram" + "Diagram 0" (convention A) [K]. Whether the user's PSI teacher uses A or B is UNKNOWN: **the skill must ask or label diagrams explicitly ("Diagrama de contexto", "DFD nível 1 – decomposição do sistema")** and avoid the bare word "level 0" without definition.
+- Kendall & Kendall use "context diagram" + "Diagram 0" (convention A) [K]. Whether the teacher uses A or B is UNKNOWN: **the skill must ask or label diagrams explicitly ("Diagrama de contexto", "DFD nível 1 – decomposição do sistema")** and avoid the bare word "level 0" without definition.
 - Safe labeling: name by content: "Contexto", "Decomposição do processo 0 (primeiro nível)", "Decomposição do processo 2".
 
 ### When to stop decomposing
@@ -119,7 +119,7 @@ Entries are for data flows, data stores, data elements; top-down, referenced by 
 | 17 | Flow names that are actions ("send invoice") instead of data ("Invoice") | | |
 | 18 | Crossing lines, tiny unreadable text | | duplicate markers |
 
-**School-level (PT secondary PSI) expectations:** NOT verified online; the PSI/M12 course is IS-design oriented (DFD often paired with ERD, data dictionary, use cases). Expect: diagrama de contexto + DFD nível 1 (maybe 2), consistent entities/stores with the ERD, names in Portuguese, and no control flow. **[?]** confirm with the teacher's materials (check vault notes Учёба/PSI/M12).
+**School-level (PT secondary course) expectations:** NOT verified online; the M12 course is IS-design oriented (DFD often paired with ERD, data dictionary, use cases). Expect: diagrama de contexto + DFD nível 1 (maybe 2), consistent entities/stores with the ERD, names in Portuguese, and no control flow. **[?]** confirm with the teacher's materials (check the course materials).
 
 ### Terminology
 
@@ -172,4 +172,4 @@ Orders (store) = {Order_record}
 Minispec 3.1 (structured English): `FOR EACH order line: line_total = quantity * unit_price. amount_due = SUM(line_total). IF delivery_date < 2 days THEN add urgent_fee.`
 
 ## Open items
-- Verify Yourdon wiki/DeMarco symbols against primary text; verify SSADM symbols; find Portuguese PSI course materials.
+- Verify Yourdon wiki/DeMarco symbols against primary text; verify SSADM symbols; find Portuguese course materials.
