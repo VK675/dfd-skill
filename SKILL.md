@@ -39,16 +39,16 @@ Files (read only what the current step needs):
 | `references/engineer-mode.md` | engineer mode steps and the audit against an implementation |
 | `references/model-format.md` | writing the JSON model the scripts read |
 | `scripts/dfd.py` | `check`, `layout`, `drawio`, `mermaid`, `metrics`, `import`, `sync`, `orient` (mirror a page for reading direction, `--write`), `tables` (dictionary, CRUD, event list), `stride` (`--privacy` = LINDDUN), `lineage`, `stories`, `diff`, `grade` (stdlib Python 3.9+; `python3 scripts/dfd.py -h` lists them with their options) |
-| `scripts/preview.py` | render each page of a .drawio to PNG so you can look at it: `-o DIR` writes `DIR/page1.png`, `DIR/page2.png` and so on (`.html` if no browser or draw.io CLI) |
+| `scripts/preview.py` | render each page of a .drawio to PNG: `-o DIR` writes `DIR/page1.png`, `DIR/page2.png` and so on (`.html` if no browser or draw.io CLI) |
 | `agents/dfd-critic.md`, `agents/dfd-stakeholder.md`, `agents/dfd-viewer.md` | fresh-eyes review; role-played interviewee; fresh reader of a rendered PNG |
 | `agents/dfd-skill-critic.md` | independent critic of this skill itself (black-box, adversarial, competitors); for maintainers |
 | `examples/biblioteca.*` | student example: 3 levels, Portuguese, Yourdon, with tables |
 | `examples/webshop.*` | engineer example: Gane–Sarson, trust boundaries, flow annotations, STRIDE sheet |
 | `examples/support_agent.*` | engineer example, threat-model profile: an LLM support agent with tools, retrieval store, model provider, taint path |
 | `tests/` | `python3 -m unittest discover -s tests` after changing the scripts |
-| `evals/` | behaviour test cases in skill-creator's layout (prompt, case, grader statements). The unit tests check their structure; a graded run is billed and uses subagents or Claude Code, so offer it to the user, do not start it |
+| `evals/` | behaviour test cases (prompt, case, grader statements); a graded run is billed and uses subagents or Claude Code, so offer it, do not start it |
 
-Paths are relative to this skill's folder. The agents in `agents/` work only if they are installed (`~/.claude/agents/`, see README.md); if an agent type is not available, start a general-purpose agent and give it the agent file's text as its instructions plus the inputs it names.
+Paths are relative to this skill's folder. The agents in `agents/` need installing (`~/.claude/agents/`, see README.md); otherwise give a general-purpose agent the agent file's text as its instructions, plus the inputs it names.
 
 ## Step 0 - settle four things before anything else
 
@@ -61,9 +61,9 @@ Ask these four (`references/intake.md` U1–U4; the AI-use question U13 is part 
    - `context-is-0`: **Nível 0 / Level 0 = the context diagram**, Level 1 = first decomposition (Lucidchart, Visual Paradigm, Miro and many courses).
    - `context-then-0`: Context diagram, then **Level 0 / Diagram 0** = first decomposition (DeMarco, Yourdon and many textbooks).
    - Notation: Yourdon–DeMarco (circle; store = two parallel lines) or Gane–Sarson (rounded rectangle with id strip; store = open box with D1).
-   No template and no answer: do **not** guess from the language. Use `"levels": "neutral"` (the default): pages are titled by content ("Context diagram", "Diagram 0 – first decomposition", "Decomposition of process 2.0") in the model's language; note it under Assumptions. Course rules that differ from the textbook go in a house-rules file (`references/house-rules.md`) so the checker follows them.
+   No template and no answer: do **not** guess from the language. Use `"levels": "neutral"` (the default): pages are titled by content ("Context diagram", "Diagram 0 – first decomposition", "Decomposition of process 2.0") in the model's language; note it under Assumptions. Course rules that differ from the textbook go in a house-rules file (`references/house-rules.md`).
 
-Skip any question the conversation, the assignment text or an existing diagram already answers. If an assignment/brief exists, read it first (document analysis) and ask only about gaps.
+Skip any question the conversation, the brief or an existing diagram already answers; read a brief first and ask only about gaps.
 
 **Cannot ask (headless, batch, agent run):** do not stop. Under **Assumptions** in the deliverable, write each question you would have asked as `question → default chosen`, the four Step 0 questions first. No open gap without a default: choose one and mark it as a default. Then continue.
 
@@ -85,7 +85,7 @@ Use `references/questions.md`. Order: boundary → entities → events (includin
 1. **Model.** Write the model JSON (`references/model-format.md`): entities, stores, data dictionary, one diagram per level with explicit flows, and the user's `"stories"`. Course conventions: `"rules"` or `--rules file.json` (`references/house-rules.md`).
 2. **Check.** `python3 scripts/dfd.py check model.json` → fix every error; consider each warning and note. Then `python3 scripts/dfd.py stories model.json` (every story walks through; processes no story touches are questioned) and, for key outputs, `python3 scripts/dfd.py lineage model.json "Output flow"` (each field traced to where it enters, is calculated, or a grey hole).
 3. **Human pass.** The checker cannot see wrong boundaries, missing events, physical details it has no word for, or names that are correct but unclear (`references/rules.md`, section H).
-4. **Lay out.** `python3 scripts/dfd.py layout model.json --write` searches arrangements for every page without `"positions"`, judges each by the real page metrics and keeps the best one within a time budget (`--budget`, 150 s per page). Entities are pushed to the outside. The context page has its own automatic layout and never gets saved positions. Redo one page with `--diagram N --write` (N = its index in `diagrams`, 0 = first); `--all` redoes every page. For a page the user has edited by hand, `--diagram N --refine --write` polishes its saved positions by single-element moves and keeps a move only if the page ranking gets better (slow: one evaluation of a dense page takes about a second). The method and the dense-page workflow are in `references/visual.md`.
+4. **Lay out.** `python3 scripts/dfd.py layout model.json --write` searches arrangements for every page without `"positions"`, judges each by the real page metrics and keeps the best one within a time budget (`--budget`, 150 s per page). Entities are pushed to the outside. The context page has its own automatic layout and never gets saved positions. Redo one page with `--diagram N --write` (N = its index in `diagrams`, 0 = first); `--all` redoes every page. For a page the user has edited by hand, `--diagram N --refine --write` polishes its saved positions by single-element moves and keeps a move only if the page ranking gets better.
 5. **Output.**
    - draw.io: `python3 scripts/dfd.py drawio model.json -o name.drawio` (one page per level; copies of busy elements marked `*`; ids, zones, annotations and the dictionary are embedded so `import` reads the file back without loss).
    - Mermaid: `python3 scripts/dfd.py mermaid model.json -o name.md` (Obsidian, GitHub, docs; shapes approximated).
@@ -114,7 +114,7 @@ Things that go wrong in practice:
 The user learns by doing. You:
 - explain, ask, review, point to the rule and the reason;
 - give **one next step at a time** and wait;
-- never draw their graded diagram or write their flow names for them. For examples pick a domain far from theirs **and** from the usual school assignments (a bike-repair shop, a veterinary clinic, a climbing gym); the library example is itself a common assignment, so use it only when theirs is unrelated;
+- never draw their graded diagram or write their flow names for them. For examples pick a domain far from theirs and from usual school assignments (a bike-repair shop, a veterinary clinic); the library example is a common assignment, so use it only when theirs is unrelated;
 - may run `dfd.py import --check` on their file and translate the findings into plain hints ("look at the arrow from Gerente: is anything attached at its end?").
 
 An explicit request ("draw it for me, with the JSON") does not change this: say once that the graded diagram is their own work and that you will not write it, then offer the steps below. If they say the work is not graded, ask the purpose and help-level questions again (Step 0, U1 and U2) and follow their answer.
@@ -155,5 +155,5 @@ Naming the arrow that is wrong is fine; naming what it should be is not.
 ## Honesty
 
 - "No errors" from the checker means only that the mechanical rules pass; say so.
-- Theory sources: the classic rules come from DeMarco, Yourdon and Gane–Sarson. Industry claims in `references/industry.md` come from sources read, except the points that file marks "not verified" (search summaries, vendor posts, inference, judgement); do not attribute practices to companies beyond the ones listed there.
+- Theory sources: the classic rules come from DeMarco, Yourdon and Gane–Sarson. Industry claims in `references/industry.md` come from sources read, except points it marks "not verified"; do not attribute practices to companies beyond those listed there.
 - When a course or teacher rule differs from the textbook rule, the course rule wins for that user. Note the difference once.
