@@ -2429,6 +2429,15 @@ def copy_candidates(m, di):
     if len(busy) >= 3: opts.append({x: 2 for x in busy})
     return opts
 
+def _baseline_metrics(m, di):
+    """Metrics of the plain automatic layout (saved positions left out), with its entities inside, so that the
+    baseline is ranked like the candidates of _arrange_job."""
+    met = _metrics_for(m, di, None)
+    if met is not None:
+        d0 = {k: v for k, v in m["diagrams"][di].items() if k != "positions"}
+        met["entities_inside"] = len(entities_inside(m, di, layout(m, d0, split_heavy(m, d0))))
+    return met
+
 def auto_layout(m, di, tries=4, iters=15000, workers=None, log=print, budget=150):
     """Multi-start arrange (seeds x copy options) in parallel, each result judged by the real page metrics.
     The plain automatic layout is a candidate too. Stops after `budget` seconds with the best found so far.
@@ -2438,7 +2447,7 @@ def auto_layout(m, di, tries=4, iters=15000, workers=None, log=print, budget=150
     opts = copy_candidates(m, di)
     opts = opts[:1] + opts[1:][::-1]                     # no copies, then the richest copy sets first: dense pages need them
     jobs = [(m, di, c, iters, s) for s in range(1, tries + 1) for c in opts]   # every option gets a seed early
-    base_met = _metrics_for(m, di, None)
+    base_met = _baseline_metrics(m, di)
     best = (layout_rank(base_met, None), None, base_met, "automatic layout")
     t0, done = time.time(), 0
     ex = ProcessPoolExecutor(max_workers=workers or max(1, (os.cpu_count() or 2) - 1))

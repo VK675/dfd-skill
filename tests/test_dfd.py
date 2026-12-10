@@ -916,6 +916,13 @@ class ReviewFixes(unittest.TestCase):
         pos[x] = pos[x][:2] + [200, 60]
         cur, _, _ = dfd.refine_positions(m, di, pos, budget=1, workers=1, log=lambda *_: None)
         self.assertEqual(cur[x][2:], [200, 60])
+    def test_baseline_is_measured_on_the_automatic_layout(self):
+        m = dfd.load(os.path.join(EX, "webshop.json"))              # page 1 keeps its saved positions
+        auto = dfd._baseline_metrics(m, 1)["entities_inside"]
+        d = m["diagrams"][1]
+        d["positions"]["CUS"] = list(d["positions"]["1"][:2])       # the customer saved on top of process 1
+        self.assertEqual(len(dfd.entities_inside(m, 1, dfd.layout(m, d, dfd.pin_copies(m, d)))), 1)   # inside, as saved
+        self.assertEqual(dfd._baseline_metrics(m, 1)["entities_inside"], auto)
 
 class EvalCases(unittest.TestCase):
     """evals/<case>/ follows the layout of skill-creator's references/schemas.md. This checks the files only; the
