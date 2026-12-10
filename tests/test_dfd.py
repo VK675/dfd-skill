@@ -594,6 +594,15 @@ class Outputs(unittest.TestCase):
                 self.assertEqual(r.returncode, 0, r.stderr)
                 self.assertGreater(os.path.getsize(os.path.join(t, out)), 200)
 
+class HandPositions(unittest.TestCase):
+    def test_incomplete_positions_are_an_error(self):
+        m = dfd.load(os.path.join(FIX, "eng_flat.json"))
+        d = m["diagrams"][0]
+        first = next(iter(d["processes"]))
+        d["positions"] = {x: [0, 0] for x in d["processes"] if x != first}   # one process left without a place
+        codes = {i["code"] for i in dfd.check(m) if i["severity"] == "error"}
+        self.assertIn("S11", codes)
+
 class Terminators(unittest.TestCase):
     def test_start_end_ellipse_is_a_note_not_a_process(self):
         xml = ('<mxfile><diagram name="p"><mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>'

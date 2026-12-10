@@ -482,6 +482,15 @@ def check(m):
             if ins[p] == 0: add("error", "R05", W, f"process {label(m,p)} has outputs but no input (a 'miracle'): where does its data come from?")
             if outs[p] == 0: add("error", "R06", W, f"process {label(m,p)} has inputs but no output (a 'black hole'): what does it produce?")
 
+    # hand positions must cover every element the page draws (layout would stop with a traceback otherwise)
+    for d in m["diagrams"]:
+        if not d.get("positions"): continue
+        drawn = {base(x) for f in d["flows"] for x in ((f["from"], f["to"]) if isinstance(f, dict) else (f[0], f[1]))}
+        drawn |= set(d["processes"])
+        missing = sorted(x for x in drawn if x not in d["positions"] and not any(k.startswith(x + "#") for k in d["positions"]))
+        if missing:
+            add("error", "S11", diagram_title(m, d), f"'positions' has no place for {', '.join(missing)}: add them, or delete \"positions\" to get the automatic layout")
+
     # ---- engineer annotations (only when the model uses boundaries or flow annotations)
     annotated = bool(m.get("boundaries")) or any(any(k in f for k in ("data", "protocol", "auth", "encrypted"))
                                                   for d in m["diagrams"] for f in d["flows"])

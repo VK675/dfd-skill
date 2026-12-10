@@ -9,6 +9,7 @@
 | S02 | A flow joins two processes that are both off this diagram. |
 | S03 | A diagram expands a process that no other diagram shows. |
 | S09 | An element is listed in two trust zones. |
+| S11 | A diagram's hand `"positions"` leave out an element it draws (the layout would stop). Add it, or delete `"positions"` for the automatic layout. |
 | S10 | The context diagram's single process is not `"0"`: its decomposition cannot be balanced. Also S06 for two context diagrams; S01 for a boundary member or `"ai"` entry that names no element. |
 | S05 | One id is used for two kinds of element (entity and store, store and process...). Every element needs its own id. |
 | S06 | Two diagrams decompose the same process. One process has one child diagram. |
