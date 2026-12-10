@@ -1151,6 +1151,29 @@ class ReviewFixes(unittest.TestCase):
         found = [(i["severity"], i["diagram"], i["code"]) for i in dfd.check(m)]
         self.assertIn(("error", dfd.diagram_title(m, m["diagrams"][0]), "E02"), found)
 
+    def test_child_flow_inherits_protocol_auth_encryption_and_class(self):
+        m = dfd.load(os.path.join(FIX, "inherit_child.json"))       # the child 'Order' sets none of its annotations
+        child = next(f for f in dfd.flatten(m) if f["name"] == "Order" and f["to"] == "1")
+        self.assertEqual((child["protocol"], child["encrypted"], child["data"]), ("HTTP", False, "PII"))
+        self.assertNotIn("E03", [i["code"] for i in dfd.check(m)])     # no 'not classified' any more
+
+    def test_a_child_flow_keeps_the_value_it_sets(self):
+        m = dfd.load(os.path.join(FIX, "inherit_child.json"))
+        m["diagrams"][1]["flows"][0]["protocol"] = "HTTPS"          # its own protocol wins; the rest is inherited
+        child = next(f for f in dfd.flatten(m) if f["name"] == "Order" and f["to"] == "1")
+        self.assertEqual((child["protocol"], child["encrypted"], child["data"]), ("HTTPS", False, "PII"))
+
+    def test_an_inherited_plaintext_flow_is_tagged_in_the_stride_worksheet(self):
+        txt = dfd.to_stride(dfd.load(os.path.join(FIX, "inherit_child.json")))
+        self.assertIn("Order [PII · HTTP · plaintext]", txt)
+
+    def test_ambiguous_parent_flows_are_not_guessed(self):
+        m = dfd.load(os.path.join(FIX, "inherit_child.json"))
+        m["diagrams"][0]["flows"].append({"from": "CLI", "to": "0", "name": "Purchase", "protocol": "HTTPS", "auth": "session"})
+        m["diagrams"][1]["flows"].append({"from": "CLI", "to": "1", "name": "Request"})   # matches neither parent flow by name
+        req = next(f for f in dfd.flatten(m) if f["name"] == "Request")
+        self.assertNotIn("data", req); self.assertNotIn("protocol", req)
+
 class FourLevels(unittest.TestCase):
     """A fourth page: the decomposition of process 2.1 of the library example. Balanced, drawn and read back without loss."""
     def model(self):

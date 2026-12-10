@@ -528,12 +528,14 @@ def check(m):
             if P is None or P not in {x for d2 in m["diagrams"] for x in d2["processes"]}: continue
             parent = next(d2 for d2 in m["diagrams"] if P in d2["processes"])
             for pf in parent["flows"]:
-                if P not in (pf["from"], pf["to"]) or not pf.get("data"): continue
+                pdata = inherit(m, parent, pf).get("data")
+                if P not in (pf["from"], pf["to"]) or not pdata: continue
                 other = pf["to"] if pf["from"] == P else pf["from"]
                 for cf in d["flows"]:
-                    if other in (cf["from"], cf["to"]) and norm(cf.get("name", "")) in components(m, pf.get("name", "")) \
-                            and cf.get("data") != pf.get("data"):
-                        add("warn", "E03" if cf.get("data") else "E03.none", diagram_title(m, d), cf=cf.get("name"), pf=pf.get("name"), pdata=pf['data'], cdata=cf.get("data"))
+                    if other in (cf["from"], cf["to"]) and norm(cf.get("name", "")) in components(m, pf.get("name", "")):
+                        cdata = inherit(m, d, cf).get("data")          # a child flow inherits the class unless it sets its own
+                        if cdata != pdata:
+                            add("warn", "E03" if cdata else "E03.none", diagram_title(m, d), cf=cf.get("name"), pf=pf.get("name"), pdata=pdata, cdata=cdata)
 
     grouped = {}
     for ag, w, src, path in untrusted_writes(m) if m.get("ai") else []:
@@ -2575,9 +2577,38 @@ def report_misses(m, d, met, log=print):
 
 # ----------------------------------------------------------------- own methods: lineage, stories, diff
 
+INHERITED = ("data", "protocol", "auth", "encrypted")
+
+def refines(m, child_name, parent_name):
+    """The child flow's name is the parent flow's name, one of its dictionary parts or one part of a bundle (balancing's rule)."""
+    comps = components(m, parent_name)
+    return norm(child_name) in comps or any(norm(b) in comps for b in split_bundle(child_name))
+
+def inherit(m, d, f, _seen=frozenset()):
+    """Engineer mode, one place for check and stride (through flatten()): a flow on a decomposition page takes protocol,
+    auth, encrypted and data from the parent-page flow it belongs to, unless it sets its own value. That is the flow with
+    the same external end and direction and the decomposed process at its other end. Several candidates: the name decides;
+    a single candidate with another name is the same flow renamed (B03). Returns f itself when nothing is inherited."""
+    P = d["expands"]
+    if P is None or id(d) in _seen or P in (f["from"], f["to"]): return f
+    ends = [x for x in (f["from"], f["to"]) if x in d["processes"]]
+    if len(ends) != 1: return f                                   # inside the page, or not touching it
+    c = ends[0]
+    x = f["to"] if f["from"] == c else f["from"]                  # the external end
+    into = f["to"] == c
+    cands = [(pd, pf) for pd in m["diagrams"] if P in pd["processes"] for pf in pd["flows"]
+             if P in (pf["from"], pf["to"]) and (pf["to"] == P) == into
+             and (pf["to"] if pf["from"] == P else pf["from"]) == x]
+    named = [cp for cp in cands if refines(m, f.get("name", ""), cp[1].get("name", ""))]
+    pick = named[0] if len(named) == 1 else (cands[0] if len(cands) == 1 and not named else None)
+    if pick is None: return f
+    up = inherit(m, pick[0], pick[1], _seen | {id(d)})
+    take = {k: up[k] for k in INHERITED if up.get(k) not in (None, "") and f.get(k) in (None, "")}
+    return dict(f, **take) if take else f
+
 def flatten(m):
-    """The model as one graph of leaf processes: every flow from the deepest diagram that shows it.
-    A flow whose process end is decomposed elsewhere is replaced by the child's flows."""
+    """The model as one graph of leaf processes: every flow from the deepest diagram that shows it, with the
+    annotations it inherits (inherit()). A flow whose process end is decomposed elsewhere is replaced by the child's flows."""
     expanded = {d["expands"] for d in m["diagrams"] if d["expands"] is not None}
     out, seen = [], set()
     for d in m["diagrams"]:
@@ -2585,7 +2616,7 @@ def flatten(m):
             if f["from"] in expanded or f["to"] in expanded: continue
             key = (f["from"], f["to"], norm(f.get("name", "")))
             if key in seen: continue
-            seen.add(key); out.append(dict(f, _d=d))
+            seen.add(key); out.append(dict(inherit(m, d, f), _d=d))
     return out
 
 def flow_data(m, f):
