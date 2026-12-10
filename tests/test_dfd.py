@@ -1,10 +1,11 @@
 """Run: python3 -m unittest discover -s tests   (from the skill folder)"""
-import base64, json, os, subprocess, sys, tempfile, unittest, urllib.parse, zlib
+import base64, contextlib, io, json, os, re, subprocess, sys, tempfile, unittest, urllib.parse, zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
 import dfd  # noqa: E402
+import dfd_i18n  # noqa: E402
 
 EX = os.path.join(ROOT, "examples")
 
@@ -779,3 +780,51 @@ class EntitiesOutside(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class CheckMessageLanguages(unittest.TestCase):
+    LANGS = ("en", "ru")
+    BLACK_HOLE = os.path.join(HERE, "fixtures", "mutations", "05_black_hole.json")
+
+    @staticmethod
+    def placeholders(text):
+        return sorted(set(re.findall(r"\{(\w+)\}", text)))
+
+    def test_every_message_has_every_language(self):
+        for key, t in dfd_i18n.MSG.items():
+            for lang in self.LANGS:
+                self.assertIn(lang, t, key)
+
+    def test_placeholders_match_across_languages(self):
+        for key, t in dfd_i18n.MSG.items():
+            for lang in self.LANGS:
+                self.assertEqual(self.placeholders(t[lang]), self.placeholders(t["en"]), (key, lang))
+
+    def run_report(self, lang):
+        m = dfd.load(self.BLACK_HOLE)
+        m["lang"] = lang
+        issues = dfd.check(m)
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            dfd.print_report(m, issues)
+        return issues, buf.getvalue()
+
+    def test_ru_model_prints_russian_messages(self):
+        issues, out = self.run_report("ru")
+        r06 = [i for i in issues if i["code"] == "R06"]
+        self.assertTrue(r06)
+        for i in r06:
+            self.assertIn("«чёрная дыра»", i["message"])
+        self.assertIn("ОШИБКИ", out)
+        self.assertIn("«чёрная дыра»", out)
+
+    def test_en_model_prints_english_messages(self):
+        issues, out = self.run_report("en")
+        r06 = [i for i in issues if i["code"] == "R06"]
+        self.assertTrue(r06)
+        for i in r06:
+            self.assertIn("black hole", i["message"])
+        self.assertIn("ERRORS", out)
+
+    def test_unknown_language_falls_back_to_english(self):
+        issues, _ = self.run_report("es")
+        self.assertTrue(any("black hole" in i["message"] for i in issues if i["code"] == "R06"))
