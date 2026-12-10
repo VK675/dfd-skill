@@ -565,6 +565,14 @@ class Outputs(unittest.TestCase):
                 self.assertEqual(r.returncode, 0, r.stderr)
                 self.assertGreater(os.path.getsize(os.path.join(t, out)), 200)
 
+class PrivacyWorksheet(unittest.TestCase):
+    def test_linddun_rows_have_candidates(self):
+        m = dfd.load(os.path.join(FIX, "eng_flat.json"))
+        sheet = dfd.to_stride(m, privacy=True)
+        self.assertIn("U: does the person know", sheet)
+        self.assertIn("Di/D:", sheet)
+        self.assertNotIn("S: anyone can pretend", sheet)   # STRIDE text must not leak into LINDDUN
+
 class InputChecks(unittest.TestCase):
     """Bad input is refused with a message, never silently read as something else."""
     def base(self, **extra):

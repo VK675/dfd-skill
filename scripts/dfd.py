@@ -1530,6 +1530,27 @@ def untrusted_writes(m):
             for src, path in uniq: out.append((ag, w, src, list(path)))
     return out
 
+def privacy_flow(m, f):
+    """LINDDUN for one flow: personal data seen by the receiver, and whether it leaves the boundary."""
+    t = []
+    if f.get("data"): t.append(f"Di/D: {f['data']} reaches {label(m, f['to'])} - needed there? minimised, pseudonymised?")
+    if crosses(m, f): t.append("C: data leaves the boundary - processor, country, transfer rule?")
+    if f.get("encrypted") is False: t.append("D: readable in transit - someone can see who sends what")
+    return "; ".join(t)
+
+def privacy_candidates(m, kind, x, cls=None):
+    """LINDDUN starting points (candidates to confirm or drop), the privacy twin of threat_candidates."""
+    t = []
+    if kind == "entity":
+        t.append("U: does the person know what is collected, why and for how long (notice)?")
+        t.append("C: is there a legal basis, a processor agreement and a transfer rule for this party?")
+    elif kind == "store":
+        if cls: t.append(f"L: can records in this store be linked to a person across other stores (same id, same time)? ({cls})")
+        t.append("C: retention period and deletion - does anything keep copies (backups, logs, caches)?")
+    elif kind == "process":
+        t.append("N/D: can a user's action be traced back to them, and is that needed?")
+    return "; ".join(t)
+
 def to_stride(m, privacy=False, all_flows=False):
     """Threat-model worksheet: every leaf element + every leaf flow crossing a trust boundary, with candidate threats."""
     cats = LINDDUN if privacy else STRIDE
@@ -1543,26 +1564,28 @@ def to_stride(m, privacy=False, all_flows=False):
         i += 1
         thr = "" if has_log or privacy else "R: no audit-log store - can their actions be proven later?"
         if ai_kind(m, e) and not privacy: thr = "; ".join(x for x in (thr, ai_candidates(m, e)) if x)
+        if privacy: thr = privacy_candidates(m, "entity", e)
         out.append(f"| {i} | {n} | entity | {zone_of(m, e) or '-'} | | {cats['entity']} | {thr} | | |")
     expanded = {d["expands"] for d in m["diagrams"] if d["expands"] is not None}
     for d in m["diagrams"]:
         for p, n in d["processes"].items():
             if p in expanded: continue
             i += 1
-            ai_ = ai_candidates(m, p) if not privacy else ""
+            ai_ = ai_candidates(m, p) if not privacy else privacy_candidates(m, "process", p)
             out.append(f"| {i} | {label(m, p)}{' (' + ai_kind(m, p) + ')' if ai_kind(m, p) else ''} | process | {zone_of(m, p) or '-'} | | {cats['process']} | {ai_} | | |")
     for s_, n in m["stores"].items():
         i += 1
         c_ = ", ".join(sorted(cls.get(s_, ())))
         thr = f"I/T: {c_} at rest - encrypted? who can read it? backups?" if c_ else ""
         if ai_kind(m, s_) and not privacy: thr = "; ".join(x for x in (thr, ai_candidates(m, s_)) if x)
+        if privacy: thr = privacy_candidates(m, "store", s_, c_)
         out.append(f"| {i} | {s_} {n} | store | {zone_of(m, s_) or '-'} | {c_} | {cats['store']} | {thr} | | |")
     for f in flatten(m):
         if not crosses(m, f) and not all_flows: continue
         i += 1
         out.append(f"| {i} | {label(m, f['from'])} → {label(m, f['to'])}: {flow_text(f, ' ')} | flow{' (crosses boundary)' if crosses(m, f) else ''} | "
                    f"{zone_of(m, f['from']) or '-'} → {zone_of(m, f['to']) or '-'} | {f.get('data', '')} | {cats['flow']} | "
-                   f"{threat_candidates(m, f) if not privacy else ''} | | |")
+                   f"{threat_candidates(m, f) if not privacy else privacy_flow(m, f)} | | |")
     tp = {}
     for ag, w, src, path in untrusted_writes(m):
         tp.setdefault((ag, w["to"], w.get("name")), []).append(f"{label(m, src)} → " + " → ".join(path))
