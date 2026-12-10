@@ -258,7 +258,7 @@ VAGUE = {"dados", "informacao", "informacoes", "info", "data", "information", "r
 VAGUE_PROCESS = {"process", "processar", "processing", "processamento", "handle", "handle data", "handling", "manage", "manage everything",
                  "gerir tudo", "gerir", "tratar dados", "processar dados", "tratamento", "tratar", "manage data",
                  "обработка", "обработать", "обработать данные", "управление", "работа с данными", "делать", "process data"}
-PHYSICAL = re.compile(r" (excel|spreadsheet|folha de calculo|e-?mail|whatsapp|telegram|sms|pdf|word|sql|mysql|postgres|google( sheets| forms| drive)?|"
+PHYSICAL = re.compile(r" (excel|spreadsheet|folha de calculo|hoja de calculo|correo|archivo|e-?mail|whatsapp|telegram|sms|pdf|word|sql|mysql|postgres|google( sheets| forms| drive)?|"
                       r"onedrive|dropbox|ficheiro|file|papel|paper|printout|impresso|fax|telefone|phone call|api|json|csv|xml|"
                       r"таблица excel|эксель|почт[аыу]|электронн\w* почт\w*|ватсап|файл|бумаг[аи]) ")
 DATA_AFTER_MEDIUM = re.compile(r"\b(address|endere[cç]o|адрес|key|chave|ключ|number|n[uú]mero|номер|name|nome|имя|id|"
@@ -273,8 +273,9 @@ def phys_key(nm):
     return re.sub(r"\s+", " ", re.sub(r"[()\[\],;:/\\.]", " ", norm(nm))).strip()
 
 CONTROL = re.compile(r"^ se |(?<!para) se .* (entao|:)| (retry|if|else|loop|repeat|next step|go to|goto|senao|caso contrario|repetir|tentar novamente|"
+                     r"si .* entonces|si |entonces|sino|bucle|reintentar|"
                      r"если|иначе|повторить|цикл) ")
-CLOCK = re.compile(r" (clock|timer|time|calendar|scheduler|cron|relogio|tempo|calendario|temporizador|agendador|"
+CLOCK = re.compile(r" (clock|timer|time|calendar|scheduler|cron|relogio|reloj|tempo|calendario|temporizador|agendador|horario|"
                    r"часы|таймер|время|календарь|планировщик) ")
 SIGNAL = {"ok", "sim", "nao", "yes", "no", "true", "false", "valido", "valida", "valid", "aceite", "confirmado"}
 NOUNISH = re.compile(r"(tion|sion|ment|ness|ity|ance|ence|ship|ing|er|or|ist|al|s)$")
