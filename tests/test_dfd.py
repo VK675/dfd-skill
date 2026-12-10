@@ -889,6 +889,13 @@ class FuzzRegressions(unittest.TestCase):
         judged = dfd._metrics_for(m, 2, None)
         self.assertEqual(judged, drawn)          # every metric, including the flow count (a reference to 4 was dropped)
 
+class ReviewFixes(unittest.TestCase):
+    """Fixes from the code and doc review of 2026-12-10."""
+    def test_technology_names_are_physical_names(self):
+        for name in ("Token JWT", "PostgreSQL de encomendas", "Cache Redis", "Tópico Kafka"):
+            self.assertTrue(dfd.PHYSICAL.search(" " + dfd.norm(name) + " "), name)
+        self.assertFalse(dfd.PHYSICAL.search(" " + dfd.norm("Encomendas do dia") + " "))
+
 class EvalCases(unittest.TestCase):
     """evals/<case>/ follows the layout of skill-creator's references/schemas.md. This checks the files only; the
     behaviour is graded by a model run, which is offered to the user (it is billed and uses subagents or Claude Code)."""

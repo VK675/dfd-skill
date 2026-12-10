@@ -258,7 +258,8 @@ VAGUE = {"dados", "informacao", "informacoes", "info", "data", "information", "r
 VAGUE_PROCESS = {"process", "processar", "processing", "processamento", "handle", "handle data", "handling", "manage", "manage everything",
                  "gerir tudo", "gerir", "tratar dados", "processar dados", "tratamento", "tratar", "manage data",
                  "обработка", "обработать", "обработать данные", "управление", "работа с данными", "делать", "process data"}
-PHYSICAL = re.compile(r" (excel|spreadsheet|folha de calculo|hoja de calculo|correo|archivo|e-?mail|whatsapp|telegram|sms|pdf|word|sql|mysql|postgres|google( sheets| forms| drive)?|"
+PHYSICAL = re.compile(r" (excel|spreadsheet|folha de calculo|hoja de calculo|correo|archivo|e-?mail|whatsapp|telegram|sms|pdf|word|sql|mysql|postgresql|postgres|"
+                      r"jwt|redis|kafka|rabbitmq|mongodb|oauth|saml|docker|kubernetes|aws|s3|google( sheets| forms| drive)?|"
                       r"onedrive|dropbox|ficheiro|file|papel|paper|printout|impresso|fax|telefone|phone call|api|json|csv|xml|"
                       r"таблица excel|эксель|почт[аыу]|электронн\w* почт\w*|ватсап|файл|бумаг[аи]) ")
 DATA_AFTER_MEDIUM = re.compile(r"\b(address|endere[cç]o|адрес|key|chave|ключ|number|n[uú]mero|номер|name|nome|имя|id|"
