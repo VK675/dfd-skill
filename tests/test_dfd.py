@@ -782,7 +782,7 @@ if __name__ == "__main__":
     unittest.main()
 
 class CheckMessageLanguages(unittest.TestCase):
-    LANGS = ("en", "ru")
+    LANGS = ("en", "ru", "pt")
     BLACK_HOLE = os.path.join(HERE, "fixtures", "mutations", "05_black_hole.json")
 
     @staticmethod
@@ -816,6 +816,14 @@ class CheckMessageLanguages(unittest.TestCase):
             self.assertIn("«чёрная дыра»", i["message"])
         self.assertIn("ОШИБКИ", out)
         self.assertIn("«чёрная дыра»", out)
+
+    def test_pt_model_prints_portuguese_messages(self):
+        issues, out = self.run_report("pt")
+        r06 = [i for i in issues if i["code"] == "R06"]
+        self.assertTrue(r06)
+        for i in r06:
+            self.assertIn("buraco negro", i["message"])
+        self.assertIn("ERROS", out)
 
     def test_en_model_prints_english_messages(self):
         issues, out = self.run_report("en")
