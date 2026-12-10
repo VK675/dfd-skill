@@ -89,3 +89,103 @@ def counts_text(lang, key, e, w, n):
 
 def ui(lang):
     return UI.get(lang, UI["en"])
+
+
+# ---- check messages (one table; a code with several messages has a suffix: 'R11.over').
+# Placeholders are {name}; the same names must appear in every language. en is the source of truth and the fallback.
+MSG = {
+    "R09": {"en": "context diagram must have exactly one process (the whole system), found {n}"},
+    "S03.noctx": {"en": "no context diagram in this model: the first decomposition cannot be balanced against it (fine if only this page was asked for)"},
+    "S03.unknown": {"en": "expands process '{p}' that no other diagram shows"},
+    "R11.over": {"en": "{n} processes on one diagram (7±2 is the readable limit): group some, push detail down a level"},
+    "R11.one": {"en": "a decomposition into one process is not a decomposition"},
+    "R11.two": {"en": "only two sub-processes: check that the split adds something (3–9 is usual)"},
+    "R12": {"en": "process '{p}' is numbered wrongly: children of {parent} are {numbering}"},
+    "N06.noname": {"en": "process {p} has no name"},
+    "N09.proc": {"en": "process {p} '{nm}' names a tool or medium: name what is done to the data"},
+    "N11": {"en": "process {p} '{nm}' does several jobs: split it, or name the one result it produces"},
+    "N06.vague": {"en": "process name '{nm}' says nothing: name what it does with the data (e.g. 'Register order', 'Order Handling System')"},
+    "N03": {"en": "two processes share the name '{nm}'"},
+    "N01": {"en": "process {p} '{nm}': name should start with a verb (Registar, Emitir... / Register, Issue...)"},
+    "S01": {"en": "flow '{nm}' uses unknown id {x}"},
+    "R13.process": {"en": "flow '{nm}' goes from {x} to itself: a process does not send data to itself (split it into two processes, or the data stays inside)"},
+    "R13.entity": {"en": "flow '{nm}' goes from {x} to itself: an entity cannot send data to itself"},
+    "R13.store": {"en": "flow '{nm}' goes from {x} to itself: a store cannot send data to itself"},
+    "R14": {"en": "flow '{nm}' touches {p}, the process this diagram decomposes: a child diagram shows the parent's inputs and outputs connected to its sub-processes, never the parent itself"},
+    "R15": {"en": "flow '{nm}' connects to {x}, a sub-process of another process: this page may only reference processes at its parent's level (e.g. {parent}); the detail belongs on that process's own child diagram"},
+    "N09.flow": {"en": "flow '{nm}' names a medium or tool, not data: in a logical DFD name the data (the content of the e-mail, sheet or message); keep tools for a physical DFD"},
+    "N10.marked": {"en": "flow '{nm}' is marked as a control flow: the classic DFD rules have none (allowed only if the course says so: house rule control_flows_allowed)"},
+    "N10.looks": {"en": "flow '{nm}' looks like control flow (retry, if, loop, next step): a DFD has no order or decisions; show the data, put the rule in the process's minispec"},
+    "R10": {"en": "data store '{s}' on the context diagram: stores appear from the first decomposition down"},
+    "R01": {"en": "{a} -> {b}: entity to entity is outside the system; drop it or route it through a process"},
+    "R02": {"en": "{a} -> {b}: an entity never touches a store directly; put a process between them"},
+    "R03": {"en": "{a} -> {b}: store to store needs a process that moves the data"},
+    "S02": {"en": "flow '{nm}' joins two processes that are not on this diagram"},
+    "R04.info": {"en": "unnamed flow {a} -> {b}: fine only if it moves the whole record of the store"},
+    "R04.error": {"en": "flow {a} -> {b} has no name: every flow is named after the data it carries"},
+    "N05": {"en": "'{nm}' lists several data items: give the group one name and define it in the dictionary"},
+    "N02": {"en": "flow '{nm}' is named after an action; name the data instead (Pedido, Fatura...)"},
+    "N04": {"en": "duplicate flow {a} -> {b} '{nm}'"},
+    "R05": {"en": "process {p} has outputs but no input (a 'miracle'): where does its data come from?"},
+    "R06": {"en": "process {p} has inputs but no output (a 'black hole'): what does it produce?"},
+    "S11": {"en": "'positions' has no place for {missing}: add them, or delete \"positions\" to get the automatic layout"},
+    "E05": {"en": "'{nm}' crosses a trust boundary over {proto}, which is not encrypted: use the TLS variant (HTTPS, MQTTS, SFTP...) or record the accepted risk"},
+    "E05.data": {"en": "'{nm}' crosses a trust boundary over {proto}, which is not encrypted and carries {data}: use the TLS variant (HTTPS, MQTTS, SFTP...) or record the accepted risk"},
+    "E02": {"en": "'{nm}' carries {data} across a trust boundary in plaintext: encrypt it in transit, or record the accepted risk with an owner (\"accepted_risk\" on the flow)"},
+    "E02.accepted": {"en": "'{nm}' carries {data} across a trust boundary in plaintext: encrypt it in transit, or record the accepted risk with an owner (\"accepted_risk\" on the flow); accepted: {risk}"},
+    "E01.accepted": {"en": "'{nm}' enters from {frm} with auth '{auth}': a recorded decision; the worksheet lists spoofing/tampering for it (rate limits, validation, abuse handling?)"},
+    "E01.proto": {"en": "'{nm}' enters from {frm} over {proto} with no authentication noted (webhooks and forms too): who proves the sender is who it says?"},
+    "E01.none": {"en": "'{nm}' ({frm} -> {to}) crosses a trust boundary with no protocol or authentication noted: how is it carried and who proves who they are?"},
+    "E03": {"en": "'{cf}' refines '{pf}' ({pdata}) but is classified {cdata}: a child flow keeps its parent's data class"},
+    "E03.none": {"en": "'{cf}' refines '{pf}' ({pdata}) but is not classified at all: a child flow keeps its parent's data class"},
+    "E04": {"en": "agent {ag} sends '{wn}' to {tgt}, which changes data, and content from {srcs} reaches the agent with no validation or human approval on the way (prompt injection → excessive agency): mark the step that checks it (\"validated\" / \"human_approval\") or narrow the agent's permissions"},
+    "S07": {"en": "\"ai\": '{x}' has kind '{k}'; use one of {kinds}"},
+    "S01.ai": {"en": "\"ai\" names '{x}', which is no entity, store or process (typo?)"},
+    "S01.boundary": {"en": "boundary '{b}' lists '{x}', which is no entity, store or process (typo?)"},
+    "S09": {"en": "'{x}' is in two trust zones ('{z1}' and '{z2}'): nest the zones in the text instead"},
+    "S06.ctx": {"en": "{n} context diagrams: a model has one"},
+    "S10": {"en": "the context process has id '{p}': it must be \"0\" (its decomposition then has \"expands\": \"0\"), otherwise nothing is balanced against it"},
+    "S05": {"en": "id '{x}' is both {ks}: give each element its own id"},
+    "S06.decomp": {"en": "{n} diagrams decompose {p}: one process has one child diagram; merge them"},
+    "N09.store": {"en": "store {sid} '{nm}' names the medium (sheet, file, database product): name the data it keeps"},
+    "N09.entity": {"en": "entity '{nm}' names a technology: name the organisation or role behind it"},
+    "S08": {"en": "entities {e1} and {e2} have the same name '{nm}': one element, two ids?"},
+    "N12": {"en": "entity '{nm}' is named like stored data: if your system keeps it, it is a data store; if another organisation's system answers, name that organisation"},
+    "N13": {"en": "store {sid} '{nm}' is named like an action: a store is named after what it holds (Moradas, Orders)"},
+    "D04": {"en": "'{k}' is defined through itself (circular): define it with its fields"},
+    "R16": {"en": "entity '{nm}' is declared but no flow uses it"},
+    "T02": {"en": "entity '{nm}': time is not an external entity (Yourdon, Gane–Sarson). Drop it; the time-triggered process reads the stores it needs and the trigger goes in the event list"},
+    "R07.none": {"en": "store '{nm}' is declared but no flow uses it"},
+    "R07.readonly": {"en": "store '{nm}' is only read, never written: which process fills it?"},
+    "R08": {"en": "store '{nm}' is only written, never read: who uses this data? (reports, other processes)"},
+    "D00": {"en": "no data dictionary: balancing of split flows cannot be checked and the dictionary is usually a required deliverable"},
+    "T01": {"en": "process {p} only reads stores: is it time-triggered (end of day/month, reminder)? Write the event in the event list; no 'Clock' entity is needed"},
+    "N07.generic": {"en": "flow '{nm}' contains a generic word (data/dados/данные): name the data itself"},
+    "N07.vague": {"en": "flow '{nm}' is too generic: which data exactly? (name it, or define it in the dictionary)"},
+    "N08": {"en": "flow '{nm}' looks like a control signal (yes/no/valid), not data: pass the data itself, or move the decision into the minispec"},
+    "D01": {"en": "flow '{nm}' has no data dictionary entry"},
+    "D03": {"en": "store '{sid} {sn}' has no dictionary entry (Store = {{record fields}})"},
+    "D02": {"en": "entry '{k}' is not used by any flow or store (typo, or renamed flow?)"},
+    "G01.one": {"en": "possible grey hole: {p} sends '{on}' with {missing}, but none of its inputs carries it (read it from a store or an input, or mark it '* calculated *' in the dictionary)"},
+    "G01.many": {"en": "possible grey hole: {p} sends '{on}' with {missing}, but none of its inputs carries them (read it from a store or an input, or mark it '* calculated *' in the dictionary)"},
+    "B04.in": {"en": "parent shows {p} reading store '{x}', this diagram does not"},
+    "B04.out": {"en": "parent shows {p} writing store '{x}', this diagram does not"},
+    "B01": {"en": "unbalanced: parent flow '{pn}' ({arrow}) is missing here (or split into parts the data dictionary does not define)"},
+    "B06": {"en": "partial split: parent flow '{pn}' ({arrow}) is split into {parts}, but {missing} of it travel(s) on no child flow"},
+    "B05": {"en": "store '{x}' is also used by {others}, so the parent diagram must show it connected to {p}"},
+    "B05.local": {"en": "store '{x}' is local to {p} (first appears here) - correct if nothing else uses it"},
+    "B02.ctx": {"en": "unbalanced: new external flow '{cn}' ({arrow}) that the context diagram does not show"},
+    "B02.parent": {"en": "unbalanced: new external flow '{cn}' ({arrow}) that the parent diagram does not show for {p}"},
+    "B03": {"en": "unbalanced: flow '{cn}' ({x}) matches none of the parent's flows with {x} ('{names}'): add it to the parent, or define it as part of one of them in the dictionary"},
+}
+KIND = {"en": {"entity": "an entity", "store": "a store", "process": "a process"}}
+JOIN = {"en": " and "}
+
+def msg(key, lang, **kw):
+    """Text of a check message in lang; a language without that message falls back to en."""
+    t = MSG[key]
+    return t.get(lang, t["en"]).format(**kw)
+
+def kinds_text(keys, lang):
+    names = KIND.get(lang, KIND["en"])
+    return JOIN.get(lang, JOIN["en"]).join(names[k] for k in keys)

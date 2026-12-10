@@ -29,7 +29,7 @@ import argparse, base64, html, json, math, re, sys, unicodedata, urllib.parse, z
 import xml.etree.ElementTree as ET
 import os as _os
 sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
-from dfd_i18n import head, ui, counts_text
+from dfd_i18n import head, ui, counts_text, msg, kinds_text
 from xml.sax.saxutils import escape as xesc
 
 # ----------------------------------------------------------------- helpers
@@ -382,9 +382,10 @@ def check(m):
     issues = []
     R = dict(RULE_DEFAULTS); R.update(m.get("rules") or {})
     lang = m.get("lang", "en")
-    def add(sev, code, where, msg):
-        if any(i["code"] == code and i["diagram"] == where and i["message"] == msg for i in issues): return   # no repeats
-        issues.append({"severity": sev, "code": code, "diagram": where, "message": msg})
+    def add(sev, key, where, **kw):
+        code, text = key.split(".")[0], msg(key, lang, **kw)
+        if any(i["code"] == code and i["diagram"] == where and i["message"] == text for i in issues): return   # no repeats
+        issues.append({"severity": sev, "code": code, "diagram": where, "message": text})
 
     by_expands = {d["expands"]: d for d in m["diagrams"]}
     all_proc = {}
@@ -399,97 +400,88 @@ def check(m):
             pass
         elif d["expands"] is None:
             if len(procs) != 1:
-                add("error", "R09", W, f"context diagram must have exactly one process (the whole system), found {len(procs)}")
+                add("error", "R09", W, n=len(procs))
         elif not flat(m):
             if d["expands"] == "0" and "0" not in all_proc:
-                add("info", "S03", W, "no context diagram in this model: the first decomposition cannot be balanced against it "
-                    "(fine if only this page was asked for)")
+                add("info", "S03.noctx", W)
             elif d["expands"] not in all_proc or d["expands"] in procs:
-                add("error", "S03", W, f"expands process '{disp_pid(d['expands'])}' that no other diagram shows")
+                add("error", "S03.unknown", W, p=disp_pid(d['expands']))
             n = len(procs)
-            if n > R["max_processes"]: add("warn", "R11", W, f"{n} processes on one diagram (7±2 is the readable limit): group some, push detail down a level")
-            if n == 1: add("warn", "R11", W, "a decomposition into one process is not a decomposition")
-            if n == 2: add("info", "R11", W, "only two sub-processes: check that the split adds something (3–9 is usual)")
+            if n > R["max_processes"]: add("warn", "R11.over", W, n=n)
+            if n == 1: add("warn", "R11.one", W)
+            if n == 2: add("info", "R11.two", W)
             for p in procs:
                 parent = d["expands"]
                 ok = re.fullmatch(r"\d+", p) if parent == "0" else re.fullmatch(re.escape(parent) + r"\.\d+", p)
                 if not ok:
-                    add("error", "R12", W, f"process '{p}' is numbered wrongly: children of {disp_pid(parent)} are "
-                        + ("1.0, 2.0, 3.0..." if parent == "0" else f"{parent}.1, {parent}.2..."))
+                    add("error", "R12", W, p=p, parent=disp_pid(parent), numbering="1.0, 2.0, 3.0..." if parent == "0" else f"{parent}.1, {parent}.2...")
         names = {}
         for p, nm in procs.items():
             if not nm.strip():
-                add("error", "N06", W, f"process {disp_pid(p)} has no name"); continue
+                add("error", "N06.noname", W, p=disp_pid(p)); continue
             if PHYSICAL.search(" " + phys_key(nm) + " ") and not (m.get("physical") or flat(m)):
-                add("info", "N09", W, f"process {disp_pid(p)} '{nm}' names a tool or medium: name what is done to the data")
+                add("info", "N09.proc", W, p=disp_pid(p), nm=nm)
             if d["expands"] is not None and len(re.findall(r"\b(e|and|и|и затем|then|depois)\b", norm(nm))) >= 1 and \
                     len([w for w in norm(nm).split() if looks_like_verb(w, lang)]) >= 2:
-                add("info", "N11", W, f"process {disp_pid(p)} '{nm}' does several jobs: split it, or name the one result it produces")
+                add("info", "N11", W, p=disp_pid(p), nm=nm)
             if len(nm.strip()) <= 4 or norm(nm) in ("sistema", "system", "sistema de informacao", "sistema de informação", "система") \
                     or norm(nm) in VAGUE_PROCESS:
-                add("info", "N06", W, f"process name '{nm}' says nothing: name what it does with the data "
-                    + {"pt": "(ex.: 'Registar encomenda', 'Sistema de Gestão de Encomendas')", "ru": "(например: 'Оформить заказ')"}.get(lang, "(e.g. 'Register order', 'Order Handling System')"))
-            if norm(nm) in names: add("warn", "N03", W, f"two processes share the name '{nm}'")
+                add("info", "N06.vague", W, nm=nm)
+            if norm(nm) in names: add("warn", "N03", W, nm=nm)
             names[norm(nm)] = p
             if d["expands"] is not None and not flat(m) and R["verbs_required"] and not looks_like_verb(nm, lang):
-                add("info", "N01", W, f"process {disp_pid(p)} '{nm}': name should start with a verb (Registar, Emitir... / Register, Issue...)")
+                add("info", "N01", W, p=disp_pid(p), nm=nm)
         ins = {p: 0 for p in procs}; outs = {p: 0 for p in procs}
         seen_pairs = set()
         for f in d["flows"]:
             a, b, nm = f["from"], f["to"], (f.get("name") or "").strip()
             ka, kb = kind(m, d, a), kind(m, d, b)
             if ka is None or kb is None:
-                add("error", "S01", W, f"flow '{nm}' uses unknown id {a if ka is None else b}")
+                add("error", "S01", W, nm=nm, x=a if ka is None else b)
                 continue
             if a == b:
-                add("error", "R13", W, f"flow '{nm}' goes from {label(m,a)} to itself: " + ("a process does not send data to itself "
-                    "(split it into two processes, or the data stays inside)" if ka == "process" else f"{'an entity' if ka == 'entity' else 'a store'} cannot send data to itself"))
+                add("error", "R13.process" if ka == "process" else "R13.entity" if ka == "entity" else "R13.store", W, nm=nm, x=label(m, a))
             if d["expands"] is not None and d["expands"] in (a, b):
-                add("error", "R14", W, f"flow '{nm}' touches {disp_pid(d['expands'])}, the process this diagram decomposes: "
-                    "a child diagram shows the parent's inputs and outputs connected to its sub-processes, never the parent itself")
+                add("error", "R14", W, nm=nm, p=disp_pid(d['expands']))
             for x_, k_ in ((a, ka), (b, kb)):
                 if k_ == "offpage" and d["expands"] not in (None, x_) and depth(x_) > depth(d["expands"]):
-                    add("error", "R15", W, f"flow '{nm}' connects to {disp_pid(x_)}, a sub-process of another process: this page "
-                        f"may only reference processes at its parent's level (e.g. {disp_pid(x_.split('.')[0])}); the detail belongs on that process's own child diagram")
+                    add("error", "R15", W, nm=nm, x=disp_pid(x_), parent=disp_pid(x_.split('.')[0]))
             if nm and not (m.get("physical") or flat(m)) and is_medium(nm):
-                add("info", "N09", W, f"flow '{nm}' names a medium or tool, not data: in a logical DFD name the data "
-                    "(the content of the e-mail, sheet or message); keep tools for a physical DFD")
+                add("info", "N09.flow", W, nm=nm)
             if f.get("control") and not R["control_flows_allowed"]:
-                add("warn", "N10", W, f"flow '{nm}' is marked as a control flow: the classic DFD rules have none "
-                    "(allowed only if the course says so: house rule control_flows_allowed)")
+                add("warn", "N10.marked", W, nm=nm)
             if nm and CONTROL.search(" " + norm(nm) + " ") and not (f.get("control") and R["control_flows_allowed"]):
-                add("warn", "N10", W, f"flow '{nm}' looks like control flow (retry, if, loop, next step): a DFD has no order or decisions; "
-                    "show the data, put the rule in the process's minispec")
+                add("warn", "N10.looks", W, nm=nm)
             if "store" in (ka, kb) and d["expands"] is None and not flat(m) and not R["stores_on_context"]:
-                add("error", "R10", W, f"data store '{label(m, a if ka == 'store' else b)}' on the context diagram: stores appear from the first decomposition down")
+                add("error", "R10", W, s=label(m, a if ka == 'store' else b))
             pair = {ka, kb}
             if pair == {"entity"}:
-                add("error", "R01", W, f"{label(m,a)} -> {label(m,b)}: entity to entity is outside the system; drop it or route it through a process")
+                add("error", "R01", W, a=label(m, a), b=label(m, b))
             elif pair == {"entity", "store"}:
-                add("error", "R02", W, f"{label(m,a)} -> {label(m,b)}: an entity never touches a store directly; put a process between them")
+                add("error", "R02", W, a=label(m, a), b=label(m, b))
             elif pair == {"store"}:
-                add("error", "R03", W, f"{label(m,a)} -> {label(m,b)}: store to store needs a process that moves the data")
+                add("error", "R03", W, a=label(m, a), b=label(m, b))
             elif ka == "offpage" and kb == "offpage":
-                add("error", "S02", W, f"flow '{nm}' joins two processes that are not on this diagram")
+                add("error", "S02", W, nm=nm)
             if not nm:
                 if "store" in pair and not R["name_store_flows"]:
-                    add("info", "R04", W, f"unnamed flow {label(m,a)} -> {label(m,b)}: fine only if it moves the whole record of the store")
+                    add("info", "R04.info", W, a=label(m, a), b=label(m, b))
                 else:
-                    add("error", "R04", W, f"flow {label(m,a)} -> {label(m,b)} has no name: every flow is named after the data it carries")
+                    add("error", "R04.error", W, a=label(m, a), b=label(m, b))
             elif len(split_bundle(nm)) > 1:
-                add("info", "N05", W, f"'{nm}' lists several data items: give the group one name and define it in the dictionary")
+                add("info", "N05", W, nm=nm)
             if nm and kind(m, d, a) != "store" and kind(m, d, b) != "store" and re.match(r"^(envia|enviar|send|sends|pede|pedir|recebe|receber)\b", nm.lower()):
-                add("info", "N02", W, f"flow '{nm}' is named after an action; name the data instead (Pedido, Fatura...)")
+                add("info", "N02", W, nm=nm)
             key = (a, b, norm(nm))
-            if key in seen_pairs: add("warn", "N04", W, f"duplicate flow {label(m,a)} -> {label(m,b)} '{nm}'")
+            if key in seen_pairs: add("warn", "N04", W, a=label(m, a), b=label(m, b), nm=nm)
             seen_pairs.add(key)
             if a in procs: outs[a] += 1
             if b in procs: ins[b] += 1
             if kb == "store": store_in.setdefault(b, set()).add(a)
             if ka == "store": store_out.setdefault(a, set()).add(b)
         for p in procs:
-            if ins[p] == 0: add("error", "R05", W, f"process {label(m,p)} has outputs but no input (a 'miracle'): where does its data come from?")
-            if outs[p] == 0: add("error", "R06", W, f"process {label(m,p)} has inputs but no output (a 'black hole'): what does it produce?")
+            if ins[p] == 0: add("error", "R05", W, p=label(m, p))
+            if outs[p] == 0: add("error", "R06", W, p=label(m, p))
 
     # hand positions must cover every element the page draws (layout would stop with a traceback otherwise)
     for d in m["diagrams"]:
@@ -498,7 +490,7 @@ def check(m):
         drawn |= set(d["processes"])
         missing = sorted(x for x in drawn if x not in d["positions"] and not any(k.startswith(x + "#") for k in d["positions"]))
         if missing:
-            add("error", "S11", diagram_title(m, d), f"'positions' has no place for {', '.join(missing)}: add them, or delete \"positions\" to get the automatic layout")
+            add("error", "S11", diagram_title(m, d), missing=", ".join(missing))
 
     # ---- engineer annotations (only when the model uses boundaries or flow annotations)
     annotated = bool(m.get("boundaries")) or any(any(k in f for k in ("data", "protocol", "auth", "encrypted"))
@@ -512,22 +504,15 @@ def check(m):
             W = diagram_title(m, f["_d"]); nm = f.get("name") or "(record)"
             if crosses(m, f):
                 if plain_protocol(f) and f.get("encrypted") is not True and f.get("encrypted") is not False:
-                    add("info" if f.get("accepted_risk") else ("error" if f.get("data") else "warn"), "E05", W,
-                        f"'{nm}' crosses a trust boundary over {f['protocol']}, which is not encrypted"
-                        + (f" and carries {f['data']}" if f.get("data") else "") + ": use the TLS variant (HTTPS, MQTTS, SFTP...) "
-                        "or record the accepted risk")
+                    add("info" if f.get("accepted_risk") else ("error" if f.get("data") else "warn"), "E05.data" if f.get("data") else "E05", W, nm=nm, proto=f['protocol'], data=f.get("data"))
                 if f.get("encrypted") is False and f.get("data"):
-                    add("info" if f.get("accepted_risk") else "error", "E02", W, f"'{nm}' carries {f['data']} across a trust boundary in plaintext: encrypt it in transit, "
-                        "or record the accepted risk with an owner (\"accepted_risk\" on the flow)" + (f"; accepted: {f['accepted_risk']}" if f.get("accepted_risk") else ""))
+                    add("info" if f.get("accepted_risk") else "error", "E02.accepted" if f.get("accepted_risk") else "E02", W, nm=nm, data=f['data'], risk=f.get("accepted_risk"))
                 if f.get("auth") and no_auth(f) and kind_any(m, f["from"]) == "entity":
-                    add("info", "E01", W, f"'{nm}' enters from {label(m, f['from'])} with auth '{f['auth']}': a recorded decision; "
-                        "the worksheet lists spoofing/tampering for it (rate limits, validation, abuse handling?)")
+                    add("info", "E01.accepted", W, nm=nm, frm=label(m, f['from']), auth=f['auth'])
                 if f.get("protocol") and not f.get("auth") and kind_any(m, f["from"]) == "entity" and not ai_kind(m, f["from"]):
-                    add("warn", "E01", W, f"'{nm}' enters from {label(m, f['from'])} over {f['protocol']} with no authentication noted "
-                        "(webhooks and forms too): who proves the sender is who it says?")
+                    add("warn", "E01.proto", W, nm=nm, frm=label(m, f['from']), proto=f['protocol'])
                 if not f.get("protocol") and not f.get("auth"):
-                    add("warn", "E01", W, f"'{nm}' ({label(m, f['from'])} -> {label(m, f['to'])}) crosses a trust boundary with no "
-                        "protocol or authentication noted: how is it carried and who proves who they are?")
+                    add("warn", "E01.none", W, nm=nm, frm=label(m, f['from']), to=label(m, f['to']))
         for d in m["diagrams"]:
             P = d["expands"]
             if P is None or P not in {x for d2 in m["diagrams"] for x in d2["processes"]}: continue
@@ -538,103 +523,95 @@ def check(m):
                 for cf in d["flows"]:
                     if other in (cf["from"], cf["to"]) and norm(cf.get("name", "")) in components(m, pf.get("name", "")) \
                             and cf.get("data") != pf.get("data"):
-                        add("warn", "E03", diagram_title(m, d), f"'{cf.get('name')}' refines '{pf.get('name')}' ({pf['data']}) but is "
-                            f"classified {cf.get('data') or 'not at all'}: a child flow keeps its parent's data class")
+                        add("warn", "E03" if cf.get("data") else "E03.none", diagram_title(m, d), cf=cf.get("name"), pf=pf.get("name"), pdata=pf['data'], cdata=cf.get("data"))
 
     grouped = {}
     for ag, w, src, path in untrusted_writes(m) if m.get("ai") else []:
         grouped.setdefault((ag, w["to"], w.get("name")), []).append(f"{label(m, src)} ({' → '.join(path)})")
     for (ag, tgt, wn), srcs in grouped.items():
-        add("warn", "E04", "model", f"agent {label(m, ag)} sends '{wn}' to {label(m, tgt)}, which changes data, and content from "
-            f"{'; '.join(srcs)} reaches the agent with no validation or human approval on the way (prompt injection → excessive "
-            "agency): mark the step that checks it (\"validated\" / \"human_approval\") or narrow the agent's permissions")
+        add("warn", "E04", "model", ag=label(m, ag), wn=wn, tgt=label(m, tgt), srcs="; ".join(srcs))
     known_ids = set(m["entities"]) | set(m["stores"]) | {p for d in m["diagrams"] for p in d["processes"]}
     for x, k in (m.get("ai") or {}).items():
-        if k not in AI_KINDS: add("error", "S07", "model", f"\"ai\": '{x}' has kind '{k}'; use one of {', '.join(AI_KINDS)}")
-        if x not in known_ids: add("error", "S01", "model", f"\"ai\" names '{x}', which is no entity, store or process (typo?)")
+        if k not in AI_KINDS: add("error", "S07", "model", x=x, k=k, kinds=", ".join(AI_KINDS))
+        if x not in known_ids: add("error", "S01.ai", "model", x=x)
     zone_seen = {}
     for b in m.get("boundaries", []):
         for x in b.get("members", []):
-            if x not in known_ids: add("error", "S01", "model", f"boundary '{b.get('name')}' lists '{x}', which is no entity, store or process (typo?)")
+            if x not in known_ids: add("error", "S01.boundary", "model", x=x, b=b.get("name"))
             if x in zone_seen and zone_seen[x] != b.get("name"):
-                add("error", "S09", "model", f"'{label(m, x)}' is in two trust zones ('{zone_seen[x]}' and '{b.get('name')}'): nest the zones in the text instead")
+                add("error", "S09", "model", x=label(m, x), z1=zone_seen[x], z2=b.get("name"))
             zone_seen.setdefault(x, b.get("name"))
     ctx = [d for d in m["diagrams"] if d["expands"] is None]
-    if len(ctx) > 1 and not flat(m): add("error", "S06", "model", f"{len(ctx)} context diagrams: a model has one")
+    if len(ctx) > 1 and not flat(m): add("error", "S06.ctx", "model", n=len(ctx))
     for d in ctx:
         if not flat(m) and len(d["processes"]) == 1 and "0" not in d["processes"]:
-            add("error", "S10", diagram_title(m, d), f"the context process has id '{next(iter(d['processes']))}': it must be \"0\" "
-                "(its decomposition then has \"expands\": \"0\"), otherwise nothing is balanced against it")
+            add("error", "S10", diagram_title(m, d), p=next(iter(d["processes"])))
 
     # ---- ids and structure across the model
     owners = {}
-    for x in m["entities"]: owners.setdefault(x, []).append("an entity")
-    for x in m["stores"]: owners.setdefault(x, []).append("a store")
+    for x in m["entities"]: owners.setdefault(x, []).append("entity")
+    for x in m["stores"]: owners.setdefault(x, []).append("store")
     for d in m["diagrams"]:
         for x in d["processes"]:
-            if "a process" not in owners.get(x, []): owners.setdefault(x, []).append("a process")
+            if "process" not in owners.get(x, []): owners.setdefault(x, []).append("process")
     for x, ks in owners.items():
-        if len(ks) > 1: add("error", "S05", "model", f"id '{x}' is both {' and '.join(ks)}: give each element its own id")
+        if len(ks) > 1: add("error", "S05", "model", x=x, ks=kinds_text(ks, lang))
     exp = {}
     for d in m["diagrams"]:
         if d["expands"] is not None: exp[d["expands"]] = exp.get(d["expands"], 0) + 1
     for P, n in exp.items():
-        if n > 1: add("error", "S06", "model", f"{n} diagrams decompose {disp_pid(P)}: one process has one child diagram; merge them")
+        if n > 1: add("error", "S06.decomp", "model", n=n, p=disp_pid(P))
     if not (m.get("physical") or flat(m)):
         for sid, nm in m["stores"].items():
             if is_medium(nm):
-                add("info", "N09", "model", f"store {sid} '{nm}' names the medium (sheet, file, database product): name the data it keeps")
+                add("info", "N09.store", "model", sid=sid, nm=nm)
         for e, nm in m["entities"].items():
             if is_medium(nm):
-                add("info", "N09", "model", f"entity '{nm}' names a technology: name the organisation or role behind it")
+                add("info", "N09.entity", "model", nm=nm)
     seen_names = {}
     for e, nm in m["entities"].items():
         if norm(nm) in seen_names:
-            add("warn", "S08", "model", f"entities {seen_names[norm(nm)]} and {e} have the same name '{nm}': one element, two ids?")
+            add("warn", "S08", "model", e1=seen_names[norm(nm)], e2=e, nm=nm)
         seen_names[norm(nm)] = e
         if re.search(r"\b(base de dados|bd|database|db|ficheiro|arquivo|registo|cadastro|tabela|table|база данных|реестр|файл)\b", norm(nm)):
-            add("info", "N12", "model", f"entity '{nm}' is named like stored data: if your system keeps it, it is a data store; "
-                "if another organisation's system answers, name that organisation")
+            add("info", "N12", "model", nm=nm)
     for sid, nm in m["stores"].items():
         if lang in ("pt", "ru") and looks_like_verb(nm, lang) and len(nm.split()) > 1:      # infinitives are reliable there
-            add("info", "N13", "model", f"store {sid} '{nm}' is named like an action: a store is named after what it holds (Moradas, Orders)")
+            add("info", "N13", "model", sid=sid, nm=nm)
     for k in m["dictionary"]:
         if norm(k) in components(m, k) - {norm(k)} or _cyclic(m, k):
-            add("info", "D04", "dictionary", f"'{k}' is defined through itself (circular): define it with its fields")
+            add("info", "D04", "dictionary", k=k)
     used_ids = {x for d in m["diagrams"] for f in d["flows"] for x in (f["from"], f["to"])}
     for e, nm in m["entities"].items():
-        if e not in used_ids: add("warn", "R16", "model", f"entity '{nm}' is declared but no flow uses it")
+        if e not in used_ids: add("warn", "R16", "model", nm=nm)
         if CLOCK.search(" " + norm(nm) + " "):
-            add("warn", "T02", "model", f"entity '{nm}': time is not an external entity (Yourdon, Gane–Sarson). Drop it; the "
-                "time-triggered process reads the stores it needs and the trigger goes in the event list")
+            add("warn", "T02", "model", nm=nm)
     for s, nm in m["stores"].items():
         if s not in store_in and s not in store_out:
-            add("warn", "R07", "model", f"store '{nm}' is declared but no flow uses it")
+            add("warn", "R07.none", "model", nm=nm)
         elif s not in store_in:
-            add("warn", "R07", "model", f"store '{nm}' is only read, never written: which process fills it?")
+            add("warn", "R07.readonly", "model", nm=nm)
         elif s not in store_out:
-            add("warn", "R08", "model", f"store '{nm}' is only written, never read: who uses this data? (reports, other processes)")
+            add("warn", "R08", "model", nm=nm)
 
     if not m["dictionary"] and not flat(m) and any(d["expands"] is not None for d in m["diagrams"]):
-        add("warn", "D00", "dictionary", "no data dictionary: balancing of split flows cannot be checked and the dictionary is usually a required deliverable")
+        add("warn", "D00", "dictionary")
     for d in m["diagrams"]:
         if d["expands"] is None: continue
         for p in d["processes"]:
             srcs = {kind(m, d, f["from"]) for f in d["flows"] if f["to"] == p}
             if srcs == {"store"}:
-                add("info", "T01", diagram_title(m, d), f"process {label(m,p)} only reads stores: is it time-triggered (end of day/month, reminder)? "
-                    "Write the event in the event list; no 'Clock' entity is needed")
+                add("info", "T01", diagram_title(m, d), p=label(m, p))
     for d in m["diagrams"]:
         for f in d["flows"]:
             n_ = norm(f.get("name", ""))
             generic_ = r"\b(dados|данные)\b" if lang == "pt" or lang == "ru" else r"\b(data|dados|данные)\b"   # pt 'data' = date
             if n_ not in VAGUE and re.search(generic_, n_):
-                add("info", "N07", diagram_title(m, d), f"flow '{f['name']}' contains a generic word (data/dados/данные): name the data itself")
+                add("info", "N07.generic", diagram_title(m, d), nm=f["name"])
             if n_ in VAGUE:
-                add("info", "N07", diagram_title(m, d), f"flow '{f['name']}' is too generic: which data exactly? (name it, or define it in the dictionary)")
+                add("info", "N07.vague", diagram_title(m, d), nm=f["name"])
             if (n_ in SIGNAL or re.search(r"\b(valid[oa]?|ok|aceite|aprovad[oa])$", n_)) and not (f.get("control") and R["control_flows_allowed"]):
-                add("info", "N08", diagram_title(m, d), f"flow '{f['name']}' looks like a control signal (yes/no/valid), not data: "
-                    "pass the data itself, or move the decision into the minispec")
+                add("info", "N08", diagram_title(m, d), nm=f["name"])
 
     # ---- data dictionary agrees with the model (only when a dictionary exists)
     if m["dictionary"]:
@@ -648,23 +625,21 @@ def check(m):
             for f in d["flows"]:
                 n_ = norm(f.get("name", ""))
                 if n_ and n_ not in dic and n_ not in mentioned and kind(m, d, f["from"]) != "store" and kind(m, d, f["to"]) != "store":
-                    add("info", "D01", diagram_title(m, d), f"flow '{f['name']}' has no data dictionary entry")
+                    add("info", "D01", diagram_title(m, d), nm=f["name"])
                     dic.add(n_)
         for sid, sn in m["stores"].items():
             if norm(sn) not in dic:
-                add("info", "D03", "dictionary", f"store '{sid} {sn}' has no dictionary entry (Store = {{record fields}})")
+                add("info", "D03", "dictionary", sid=sid, sn=sn)
         for k in m["dictionary"]:
             if norm(k) not in names and norm(k) not in mentioned:
-                add("info", "D02", "dictionary", f"entry '{k}' is not used by any flow or store (typo, or renamed flow?)")
+                add("info", "D02", "dictionary", k=k)
 
         # ---- field ledger (grey holes the dictionary can prove)
         decomposed = any(d_["expands"] is not None for d_ in m["diagrams"])
         for d in m["diagrams"]:
             if d["expands"] is None and decomposed: continue      # the context hides the stores: judge G01 one level down
             for p, on, missing in field_ledger(m, d, mentioned):
-                add("info", "G01", diagram_title(m, d), f"possible grey hole: {label(m, p)} sends '{on}' with "
-                    f"{', '.join(missing)}, but none of its inputs carries {'it' if len(missing) == 1 else 'them'} "
-                    "(read it from a store or an input, or mark it '* calculated *' in the dictionary)")
+                add("info", "G01.one" if len(missing) == 1 else "G01.many", diagram_title(m, d), p=label(m, p), on=on, missing=", ".join(missing))
 
     # ---- balancing: each child diagram against its parent
     for d in m["diagrams"]:
@@ -688,14 +663,14 @@ def check(m):
             if kind(m, d, x) == "store" and parent["expands"] is None:
                 continue                                           # already reported as R10
             if kind(m, d, x) == "store" and (x, dr) not in child_ext:
-                add("warn", "B04", W, f"parent shows {disp_pid(P)} {'reading' if dr=='in' else 'writing'} store '{label(m,x)}', this diagram does not")
+                add("warn", "B04.in" if dr == "in" else "B04.out", W, p=disp_pid(P), x=label(m, x))
                 continue
             cnames = child_ext.get((x, dr), [])
             for pn in pnames:
                 comps = components(m, pn)
                 if not any(norm(cn) in comps or any(norm(b) in comps for b in split_bundle(cn)) for cn in cnames):
                     arrow = f"{label(m,x)} -> {disp_pid(P)}" if dr == "in" else f"{disp_pid(P)} -> {label(m,x)}"
-                    add("error", "B01", W, f"unbalanced: parent flow '{pn}' ({arrow}) is missing here (or split into parts the data dictionary does not define)")
+                    add("error", "B01", W, pn=pn, arrow=arrow)
                     continue
                 parts = [cn for cn in cnames if norm(cn) in comps and norm(cn) != norm(pn)]
                 if parts and not any(norm(cn) == norm(pn) for cn in cnames):
@@ -704,8 +679,7 @@ def check(m):
                     missing = sorted(f_ for f_ in need if f_ not in got)
                     if missing:
                         arrow = f"{label(m,x)} -> {disp_pid(P)}" if dr == "in" else f"{disp_pid(P)} -> {label(m,x)}"
-                        add("error", "B06", W, f"partial split: parent flow '{pn}' ({arrow}) is split into {', '.join(repr(c) for c in parts)}, "
-                            f"but {', '.join(missing)} of it travel(s) on no child flow")
+                        add("error", "B06", W, pn=pn, arrow=arrow, parts=", ".join(repr(c) for c in parts), missing=", ".join(missing))
         reported = set()
         for (x, dr), cnames in child_ext.items():
             if kind(m, d, x) == "store":
@@ -716,22 +690,19 @@ def check(m):
                 others = sorted(q for q in store_in.get(x, set()) | store_out.get(x, set())
                                 if q in all_proc and not descends(q, P))
                 if others:
-                    add("error", "B05", W, f"store '{label(m,x)}' is also used by {', '.join(disp_pid(o) for o in others)}, "
-                        f"so the parent diagram must show it connected to {disp_pid(P)}")
+                    add("error", "B05", W, x=label(m, x), others=", ".join(disp_pid(o) for o in others), p=disp_pid(P))
                 else:
-                    add("info", "B05", W, f"store '{label(m,x)}' is local to {disp_pid(P)} (first appears here) - correct if nothing else uses it")
+                    add("info", "B05.local", W, x=label(m, x), p=disp_pid(P))
                 continue
             if (x, dr) not in parent_ext:
                 for cn in cnames:
                     arrow = f"{label(m,x)} -> ..." if dr == "in" else f"... -> {label(m,x)}"
-                    where_ = "the context diagram does not show" if parent["expands"] is None else f"the parent diagram does not show for {disp_pid(P)}"
-                    add("error", "B02", W, f"unbalanced: new external flow '{cn}' ({arrow}) that {where_}")
+                    add("error", "B02.ctx" if parent["expands"] is None else "B02.parent", W, cn=cn, arrow=arrow, p=disp_pid(P))
                 continue
             pcomps = set().union(*(components(m, pn) for pn in parent_ext[(x, dr)]))
             for cn in cnames:
                 if norm(cn) not in pcomps and not all(norm(b) in pcomps for b in split_bundle(cn)):
-                    add("error", "B03", W, f"unbalanced: flow '{cn}' ({label(m,x)}) matches none of the parent's flows with {label(m,x)} "
-                        f"('{' / '.join(parent_ext[(x, dr)])}'): add it to the parent, or define it as part of one of them in the dictionary")
+                    add("error", "B03", W, cn=cn, x=label(m, x), names=" / ".join(parent_ext[(x, dr)]))
     sev = R.get("severity") or {}
     issues = [dict(i, severity=sev.get(i["code"], i["severity"])) for i in issues if sev.get(i["code"]) != "off"]
     order = {"error": 0, "warn": 1, "info": 2}
