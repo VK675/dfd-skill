@@ -1916,6 +1916,10 @@ def import_drawio(paths, notation=None):
                 # it is not one of this page's own processes (counting it made the page look like a child of 0)
                 if own_k == "offpage" and style_val(c.get("style"), "dfdId"): k = "offpage"
                 elif own_k == "offpage": k = "process"
+                mm = PID.match(val)
+                if k == "flowchart" and mm and re.search(r"[^\W\d_]", mm.group(2)):   # a numbered label is a process whatever its shape
+                    k = "process"
+                    notes.append(("import.shape", {"pg": pname, "v": re.sub(chr(10), ' ', val)}))
                 if k == "process" and TERMINATOR.match(val) and not PID.match(val) and not own_k:
                     notes.append(f"{pname}: '{re.sub(chr(10), ' ', val)}' is a start/end terminator (flowchart style): a DFD has no start or end; "
                                  "remove it and keep the flows")
@@ -1975,7 +1979,7 @@ def import_drawio(paths, notation=None):
         for cid, (k, v) in verts.items():
             v1 = re.sub(r"\s+", " ", v)
             if k == "flowchart":
-                notes.append(f"{pname}: '{v1}' is a flowchart symbol (diamond/hexagon). A DFD has no decisions - remove it")
+                notes.append(("import.flowchart", {"pg": pname, "v": v1}))
                 continue
             if k == "process":
                 st_ = cells[cid].get("style") or ""

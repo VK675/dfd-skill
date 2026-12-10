@@ -968,6 +968,28 @@ class ReviewFixes(unittest.TestCase):
                          [{k: v for k, v in d.items() if k != "page"} for d in base["diagrams"]])
         self.assertTrue(any("Notas" in n for n in notes), notes)
         self.assertFalse([i for i in dfd.check(back) if i["code"] == "S06"])
+    def test_numbered_hexagon_is_a_process_and_its_note_never_says_remove(self):
+        xml = """<mxfile><diagram name="Page-1"><mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>
+<mxCell id="c" value="Customer" style="rounded=0;" vertex="1" parent="1"><mxGeometry x="0" y="100" width="120" height="60" as="geometry"/></mxCell>
+<mxCell id="p1" value="1.0 Receive order" style="ellipse;" vertex="1" parent="1"><mxGeometry x="200" y="100" width="120" height="120" as="geometry"/></mxCell>
+<mxCell id="p4" value="4.0 Confirm delivery" style="shape=hexagon;perimeter=hexagonPerimeter2;" vertex="1" parent="1"><mxGeometry x="500" y="100" width="120" height="80" as="geometry"/></mxCell>
+<mxCell id="d" value="Approved?" style="rhombus;" vertex="1" parent="1"><mxGeometry x="500" y="300" width="120" height="80" as="geometry"/></mxCell>
+<mxCell id="e1" style="endArrow=block;" edge="1" parent="1" source="c" target="p1"><mxGeometry relative="1" as="geometry"/></mxCell>
+<mxCell id="e2" value="Order" style="endArrow=block;" edge="1" parent="1" source="p1" target="p4"><mxGeometry relative="1" as="geometry"/></mxCell>
+</root></mxGraphModel></diagram></mxfile>"""
+        with tempfile.NamedTemporaryFile("w", suffix=".drawio", delete=False, encoding="utf-8") as f:
+            f.write(xml); path = f.name
+        try:
+            m, notes = dfd.import_drawio([path])
+        finally:
+            os.unlink(path)
+        d = m["diagrams"][0]
+        self.assertEqual(sorted(d["processes"]), ["1", "4"])                 # the hexagon is process 4; the diamond is no process
+        self.assertEqual(d["processes"]["4"], "Confirm delivery")
+        self.assertIn(("1", "4", "Order"), {(f["from"], f["to"], f["name"]) for f in d["flows"]})
+        joined = " ".join(notes)
+        self.assertIn("circle or a rounded box", joined)
+        self.assertNotIn("remove", joined)                                    # the notes advise a shape change, never deleting a process
 
     def test_process_limit_message_states_the_working_range(self):
         for lang in ("en", "pt", "ru"):
