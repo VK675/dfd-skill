@@ -64,7 +64,7 @@ Ask these four (`references/intake.md` U1–U4; the AI-use question U13 is part 
 
 Skip any question the conversation, the assignment text or an existing diagram already answers. If an assignment/brief exists, read it first (document analysis) and ask only about gaps.
 
-**Cannot ask (headless, batch, agent run):** do not stop. Write each question you would have asked with the default you chose under **Assumptions** in the deliverable, then continue.
+**Cannot ask (headless, batch, agent run):** do not stop. Under **Assumptions** in the deliverable, write each question you would have asked as `question → default chosen`, the four Step 0 questions first. No open gap without a default: choose one and mark it as a default. Then continue.
 
 **Sources disagree** (the course's sample answers vs the student's own interviews, brief vs teacher template): the student's own interviews describe *their* company and win for content; the teacher's template wins for format and conventions. Anything still contradictory: mark it "unclear: ask the teacher/client", never decide it silently.
 
