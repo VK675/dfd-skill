@@ -2533,6 +2533,16 @@ def save_model(path, raw, lang="en"):
         print(msg("LAY.bak", lang, path=path + ".bak"))
     with open(path, "w", encoding="utf-8") as f: json.dump(raw, f, ensure_ascii=False, indent=2)
 
+TARGETS = ("zone_intruders", "flows_through_zones", "crossings", "lines_through_shapes", "label_overlaps",
+           "labels_on_shapes", "labels_on_other_lines", "labels_detached")     # the targets of `metrics`, all 0
+
+def report_misses(m, d, met, log=print):
+    """One warning line for a page whose kept layout misses a target: every miss is named with its number (item B).
+    Returns the misses as [(name, number)]."""
+    miss = [(k, met[k]) for k in TARGETS if met and met.get(k)]
+    if miss: log(msg("LAY.miss", m.get("lang", "en"), page=diagram_title(m, d), misses=", ".join(f"{k} {v}" for k, v in miss)))
+    return miss
+
 # ----------------------------------------------------------------- own methods: lineage, stories, diff
 
 def flatten(m):
@@ -2990,13 +3000,18 @@ def main():
                         "labels_detached", "labels_on_zone_lines", "longest_flow")
                 print("  before: " + json.dumps({k: before.get(k) for k in keys}))
                 print("  after:  " + json.dumps({k: after.get(k) for k in keys}))
+                report_misses(m, d, after)
                 raw["diagrams"][di]["positions"] = pos
                 continue
             if d.get("positions") and not a.all and a.diagram is None:
-                print(f"{diagram_title(m, d)}: has positions, kept (use --all to redo)"); continue
+                print(f"{diagram_title(m, d)}: has positions, kept (use --all to redo)")
+                try: saved = _metrics_for(m, di, d["positions"])
+                except SystemExit: saved = None          # positions that do not draw: nothing to judge
+                report_misses(m, d, saved); continue
             if d["expands"] is None: continue          # the context page has its own radial layout
             print(diagram_title(m, d))
             pos, met = auto_layout(m, di, tries=a.tries, iters=a.iters, budget=a.budget)
+            report_misses(m, d, met)
             if pos is not None: raw["diagrams"][di]["positions"] = pos
             else: raw["diagrams"][di].pop("positions", None)
         if a.write:

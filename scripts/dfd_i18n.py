@@ -189,6 +189,7 @@ MSG = {
     "import.zone": {"en": "{pg}: container '{zn}' read as a trust boundary; remove it if it only groups", "ru": "{pg}: контейнер '{zn}' прочитан как граница доверия; удалите его, если он только группирует", "pt": "{pg}: o contentor '{zn}' foi lido como fronteira de confiança; remova-o se ele só agrupa"},
     "import.skipped": {"en": "{pg}: no process, entity or store on this page (text only?): skipped, not read as a diagram", "ru": "{pg}: на странице нет процесса, сущности или хранилища (только текст?): пропущена, не прочитана как диаграмма", "pt": "{pg}: a página não tem processo, entidade nem depósito (só texto?): ignorada, não é lida como diagrama"},
     "LAY.bak": {"en": "the file had saved positions: the previous version is kept as {path}", "ru": "в файле были сохранённые позиции: прежняя версия сохранена как {path}", "pt": "o ficheiro tinha posições guardadas: a versão anterior ficou em {path}"},
+    "LAY.miss": {"en": "warning: {page}: target missed: {misses} (targets are 0, see references/visual.md)", "ru": "предупреждение: {page}: цель не достигнута: {misses} (цели — 0, см. references/visual.md)", "pt": "aviso: {page}: meta não atingida: {misses} (as metas são 0, ver references/visual.md)"},
 }
 KIND = {"en": {"entity": "an entity", "store": "a store", "process": "a process"},
         "ru": {"entity": "сущность", "store": "хранилище", "process": "процесс"},

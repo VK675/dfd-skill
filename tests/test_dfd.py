@@ -1096,6 +1096,18 @@ class ReviewFixes(unittest.TestCase):
             with open(model_path + ".bak", "rb") as f: self.assertEqual(f.read(), old)
             self.assertIn("model.json.bak", r.stdout)
 
+    def test_layout_names_each_missed_target_with_its_number(self):
+        # a kept layout that misses a target gets one warning line for its page: every miss by name, with the number
+        m = dfd.load(os.path.join(EX, "biblioteca.json"))
+        lines = []
+        miss = dfd.report_misses(m, m["diagrams"][0], {"crossings": 0, "labels_on_shapes": 2, "labels_detached": 15}, log=lines.append)
+        self.assertEqual(miss, [("labels_on_shapes", 2), ("labels_detached", 15)])
+        self.assertEqual(len(lines), 1)
+        self.assertIn("labels_on_shapes 2", lines[0]); self.assertIn("labels_detached 15", lines[0])
+        self.assertNotIn("crossings", lines[0])
+        self.assertEqual(dfd.report_misses(m, m["diagrams"][0], {"crossings": 0, "labels_on_shapes": 0}, log=lines.append), [])
+        self.assertEqual(len(lines), 1)                       # a page that hits every target says nothing
+
 class FourLevels(unittest.TestCase):
     """A fourth page: the decomposition of process 2.1 of the library example. Balanced, drawn and read back without loss."""
     def model(self):
