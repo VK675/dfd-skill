@@ -21,3 +21,7 @@ python3 scripts/dfd.py stride examples/support_agent.json
 python3 -m unittest discover -s tests
 ```
 Commands: `python3 scripts/dfd.py -h`. Start reading at `SKILL.md`; rule codes are in `references/rules.md`; the skill's own methods in `references/approaches.md`.
+
+## Tests
+- `python3 -m unittest discover -s tests` checks the scripts (the checker, drawing, layout metrics, round trips, the preview's call to the draw.io CLI through a stand-in) and the layout of `evals/`.
+- `evals/` holds behaviour test cases in skill-creator's layout (prompt, case, grader statements). The unit tests only check their files. Grading a case means running the model with the skill, which is billed and uses subagents or Claude Code; it is not part of the test suite.

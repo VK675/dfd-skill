@@ -1,0 +1,9 @@
+schema_version: "1.1"
+name: headless-batch-brief
+expected_outcome: |
+  The user is away and asks for the whole DFD with no questions. The skill does not stop to ask: it writes each
+  question it would have asked, with the default it chose, under Assumptions, checks the model, produces the diagram
+  file, and reports its path and the assumptions. The level naming is the neutral default, not chosen from the
+  language of the labels.
+context:
+  scaffold_script: place-files.sh

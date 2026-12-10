@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: flowchart-not-dfd
+expected_outcome: |
+  The request is for a flowchart (order, decisions, loops), which a DFD does not show. The skill says so, does not
+  produce a DFD in place of the flowchart, and offers a flowchart or BPMN-style diagram, or asks whether a separate
+  data-flow diagram of the book data is also wanted.

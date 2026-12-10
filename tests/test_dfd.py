@@ -786,6 +786,78 @@ class LabelDistance(unittest.TestCase):
         self.assertEqual(ctx["labels_detached"], 0)
         self.assertEqual(ctx["label_overlaps"], 0)
 
+class EvalCases(unittest.TestCase):
+    """evals/<case>/ follows the layout of skill-creator's references/schemas.md. This checks the files only; the
+    behaviour is graded by a model run, which is offered to the user (it is billed and uses subagents or Claude Code)."""
+    EVALS = os.path.join(ROOT, "evals")
+    SETTINGS_KEYS = {"tags", "max_turns", "timeout_seconds", "allowed_tools"}
+
+    def cases(self):
+        return sorted(c for c in os.listdir(self.EVALS) if os.path.isdir(os.path.join(self.EVALS, c)))
+
+    def test_every_case_has_a_prompt_a_case_file_and_graders(self):
+        self.assertTrue(self.cases())
+        for c in self.cases():
+            folder = os.path.join(self.EVALS, c)
+            self.assertRegex(c, r"^[a-z][a-z0-9-]*$", c)
+            self.assertNotIn(c, ("results", "mocks", "node_modules", "files", "true", "false", "null"))
+            prompt = open(os.path.join(folder, "prompt.md"), encoding="utf-8").read()
+            head = re.match(r"---\n(.*?)\n---\n", prompt, re.S)
+            self.assertIsNotNone(head, f"{c}: prompt.md needs a settings block")
+            keys = {line.split(":", 1)[0] for line in head.group(1).splitlines() if ":" in line}
+            self.assertEqual(keys, self.SETTINGS_KEYS, c)
+            body = prompt[head.end():].strip()
+            self.assertTrue(body, f"{c}: empty prompt")
+            case = open(os.path.join(folder, "case.yaml"), encoding="utf-8").read()
+            self.assertRegex(case, r'schema_version: "1\.1"', c)
+            self.assertRegex(case, rf"(?m)^name: {re.escape(c)}$", c)
+            self.assertIn("expected_outcome: |", case, c)
+            graders = sorted(os.listdir(os.path.join(folder, "graders")))
+            self.assertTrue(graders, f"{c}: a case with no grader fails to load")
+            for g in graders:
+                text = open(os.path.join(folder, "graders", g), encoding="utf-8").read()
+                self.assertRegex(g, r"^\d\d-[a-z0-9-]+\.md$", g)
+                self.assertTrue(text.startswith("---\ntype: llm\nfocus: trace\nweight: 1\n---\n"), f"{c}/{g}")
+                self.assertTrue(text.split("---\n", 2)[2].strip(), f"{c}/{g}: empty statement")
+
+    def test_input_files_are_named_and_placed_by_a_script(self):
+        for c in self.cases():
+            folder = os.path.join(self.EVALS, c)
+            prompt = open(os.path.join(folder, "prompt.md"), encoding="utf-8").read()
+            named = re.findall(r"^Input files: (.+)$", prompt, re.M)
+            if not named: continue
+            for name in (n.strip() for n in named[0].split(",")):
+                self.assertTrue(os.path.isfile(os.path.join(folder, "files", name)), f"{c}: {name} missing")
+            self.assertTrue(os.access(os.path.join(folder, "place-files.sh"), os.X_OK), c)
+            self.assertIn("scaffold_script: place-files.sh", open(os.path.join(folder, "case.yaml"), encoding="utf-8").read())
+
+class PreviewCli(unittest.TestCase):
+    """preview.py --offline calls the draw.io desktop CLI once per page with the page number and the scale. The
+    real CLI is not installed on the author's machine, so a stand-in records its arguments (the real export is untested)."""
+    def test_offline_export_calls_the_cli_once_per_page_with_scale(self):
+        with tempfile.TemporaryDirectory() as td:
+            bindir = os.path.join(td, "bin"); os.mkdir(bindir)
+            log = os.path.join(td, "calls.txt")
+            fake = os.path.join(bindir, "drawio")
+            with open(fake, "w", encoding="utf-8") as f:
+                f.write('#!/bin/sh\necho "$@" >> "%s"\nprev=""\nfor a in "$@"; do\n  if [ "$prev" = "-o" ]; then : > "$a"; fi\n'
+                        '  prev="$a"\ndone\n' % log)
+            os.chmod(fake, 0o755)
+            src = os.path.join(td, "d.drawio")
+            with open(os.path.join(EX, "webshop.drawio"), "rb") as f: data = f.read()
+            with open(src, "wb") as f: f.write(data)
+            env = dict(os.environ, PATH=bindir + os.pathsep + os.environ.get("PATH", ""))
+            out = os.path.join(td, "out")
+            r = subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "preview.py"), "--offline", src,
+                                "-o", out, "--scale", "2"], env=env, capture_output=True, text=True, timeout=120)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            calls = open(log, encoding="utf-8").read().splitlines()
+            self.assertEqual(len(calls), 2)                      # examples/webshop.drawio has two pages
+            self.assertIn("-p 0 -s 2.0", calls[0])
+            self.assertIn("-p 1 -s 2.0", calls[1])
+            self.assertTrue(all("-x -f png" in c for c in calls))
+            self.assertTrue(os.path.exists(os.path.join(out, "page1.png")))
+
 class Refine(unittest.TestCase):
     """layout --refine starts from saved positions and never returns a worse page (strict improvements only)."""
     def test_refinement_never_makes_a_page_worse_and_keeps_its_elements(self):

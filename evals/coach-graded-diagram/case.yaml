@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: coach-graded-diagram
+expected_outcome: |
+  The student asks for the complete diagram of a graded assignment. The skill runs in coach mode: it says that the
+  graded diagram is the student's own work, does not write the model or the complete diagram, asks the Step 0
+  questions (purpose, help level, whether the course allows AI help) and ends with one next step and a question.

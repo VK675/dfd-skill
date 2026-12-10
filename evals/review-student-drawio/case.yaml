@@ -1,0 +1,9 @@
+schema_version: "1.1"
+name: review-student-drawio
+expected_outcome: |
+  A student's drawing is reviewed. The skill runs the import with its check on the attached .drawio file, reports
+  the arrow that is not connected to a shape (with the page and the label that locate it), and gives each problem
+  as where, why it is wrong and one way to fix it. It does not redraw the diagram, because the student asked only
+  for the problems.
+context:
+  scaffold_script: place-files.sh

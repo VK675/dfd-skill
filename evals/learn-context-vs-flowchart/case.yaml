@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: learn-context-vs-flowchart
+expected_outcome: |
+  A learning question. The skill answers in learn mode without building a model: it explains that a DFD shows data
+  and never order or decisions, explains the context diagram (one process, external entities, no stores), explains
+  that "Nível 0" depends on the course, and ends with one or two check questions.
