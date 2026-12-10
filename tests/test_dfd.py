@@ -908,6 +908,14 @@ class ReviewFixes(unittest.TestCase):
             self.assertEqual(r.returncode, 0, r.stderr)
             back = json.load(open(model_path, encoding="utf-8"))
         self.assertNotIn("positions", back["diagrams"][0])          # the context page stays automatic
+    def test_refinement_keeps_the_size_of_an_element_saved_with_four_numbers(self):
+        m = dfd.load(os.path.join(EX, "biblioteca.json"))
+        di = 2
+        pos = {k: list(v) for k, v in m["diagrams"][di]["positions"].items()}
+        x = next(iter(pos))
+        pos[x] = pos[x][:2] + [200, 60]
+        cur, _, _ = dfd.refine_positions(m, di, pos, budget=1, workers=1, log=lambda *_: None)
+        self.assertEqual(cur[x][2:], [200, 60])
 
 class EvalCases(unittest.TestCase):
     """evals/<case>/ follows the layout of skill-creator's references/schemas.md. This checks the files only; the

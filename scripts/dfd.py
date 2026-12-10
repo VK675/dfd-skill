@@ -2309,7 +2309,8 @@ def entities_inside(m, di, pos):
     """Entities of an auto-arranged page that sit strictly inside the used grid area (arrange's cell rule)."""
     GX, GY = ARRANGE_GRID
     d = m["diagrams"][di]; cell = {}
-    for x, (px, py) in pos.items():
+    for x, v in pos.items():                 # [x, y] or [x, y, w, h]
+        px, py = v[0], v[1]
         w, h = size(m, d, x)
         cell[x] = (round((px + w / 2 - 40 - GX / 2) / GX), round((py + h / 2 - 90 - GY / 2) / GY))
     cs = [c for c, _ in cell.values()]; rs = [r for _, r in cell.values()]
@@ -2363,7 +2364,7 @@ def refine_positions(m, di, pos, step=16, budget=300, workers=None, log=print):
     import os, time
     from concurrent.futures import ProcessPoolExecutor
     d = m["diagrams"][di]
-    cur = {x: list(v[:2]) for x, v in pos.items()}
+    cur = {x: list(v) for x, v in pos.items()}               # [x, y] or [x, y, w, h]: a move keeps the size
     rank, met = _judge_job((m, di, cur, True))
     if met is None: raise SystemExit(f"'{diagram_title(m, d)}': the saved positions do not draw, nothing to refine")
     start_met = met
@@ -2375,7 +2376,7 @@ def refine_positions(m, di, pos, step=16, budget=300, workers=None, log=print):
             for x in cur:
                 for dx, dy in REFINE_MOVES:
                     p = {k: list(v) for k, v in cur.items()}
-                    p[x] = [cur[x][0] + dx * step, cur[x][1] + dy * step]
+                    p[x] = [cur[x][0] + dx * step, cur[x][1] + dy * step] + cur[x][2:]
                     if p[x][0] < 0 or p[x][1] < 0 or not _shapes_apart(m, d, p, x): continue
                     moves.append(p)
             if not moves: break
