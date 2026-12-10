@@ -178,6 +178,7 @@ MSG = {
     "B02.ctx": {"en": "unbalanced: new external flow '{cn}' ({arrow}) that the context diagram does not show", "ru": "нет баланса: новый внешний поток '{cn}' ({arrow}), которого нет на контекстной диаграмме", "pt": "desequilíbrio: novo fluxo externo '{cn}' ({arrow}) que o diagrama de contexto não mostra"},
     "B02.parent": {"en": "unbalanced: new external flow '{cn}' ({arrow}) that the parent diagram does not show for {p}", "ru": "нет баланса: новый внешний поток '{cn}' ({arrow}), которого родительская диаграмма не показывает для {p}", "pt": "desequilíbrio: novo fluxo externo '{cn}' ({arrow}) que o diagrama do pai não mostra para {p}"},
     "B03": {"en": "unbalanced: flow '{cn}' ({x}) matches none of the parent's flows with {x} ('{names}'): add it to the parent, or define it as part of one of them in the dictionary", "ru": "нет баланса: поток '{cn}' ({x}) не совпадает ни с одним потоком родителя с {x} ('{names}'): добавьте его в родителя или опишите как часть одного из них в словаре данных", "pt": "desequilíbrio: o fluxo '{cn}' ({x}) não corresponde a nenhum dos fluxos do pai com {x} ('{names}'): acrescente-o ao pai ou defina-o como parte de um deles no dicionário de dados"},
+    "CLI.errors": {"en": "model has {n} check errors: run check", "ru": "в модели ошибок проверки: {n}, запустите check", "pt": "o modelo tem {n} erros de verificação: execute check"},
 }
 KIND = {"en": {"entity": "an entity", "store": "a store", "process": "a process"},
         "ru": {"entity": "сущность", "store": "хранилище", "process": "процесс"},

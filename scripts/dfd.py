@@ -2734,13 +2734,23 @@ def grade(paths, rules=None, reference=None, top=3, lang=None, notation=None):
 
 # ----------------------------------------------------------------- cli
 
+def check_note(m, strict):
+    """drawio and mermaid still write their output; with check errors they say so on stderr, and --strict makes it exit 1."""
+    n = sum(1 for i in check(m) if i["severity"] == "error")
+    if n:
+        lang = (m.get("rules") or {}).get("report_lang") or m.get("lang", "en")
+        print(msg("CLI.errors", lang, n=n), file=sys.stderr)
+    return bool(strict and n)
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     c = sub.add_parser("check"); c.add_argument("model"); c.add_argument("--json", action="store_true")
     c.add_argument("--strict", action="store_true", help="exit 1 on warnings too (default: errors only)")
     g = sub.add_parser("drawio"); g.add_argument("model"); g.add_argument("-o", "--out", required=True)
+    g.add_argument("--strict", action="store_true", help="exit 1 when check finds errors (default: the output is written, a line on stderr)")
     mm = sub.add_parser("mermaid"); mm.add_argument("model"); mm.add_argument("-o", "--out")
+    mm.add_argument("--strict", action="store_true", help="exit 1 when check finds errors (default: the output is written, a line on stderr)")
     tb = sub.add_parser("tables"); tb.add_argument("model"); tb.add_argument("-o", "--out")
     sr = sub.add_parser("stride"); sr.add_argument("model"); sr.add_argument("-o", "--out")
     sr.add_argument("--privacy", action="store_true", help="LINDDUN privacy categories instead of STRIDE")
@@ -2884,6 +2894,7 @@ def main():
     if a.cmd == "drawio":
         with open(a.out, "w", encoding="utf-8") as f: f.write(to_drawio(m))
         print(f"wrote {a.out} ({len(m['diagrams'])} pages)")
+        if check_note(m, a.strict): sys.exit(1)
     if a.cmd == "metrics":
         to_drawio(m)
         for d in m["diagrams"]:
@@ -2957,6 +2968,7 @@ def main():
             with open(a.out, "w", encoding="utf-8") as f: f.write(txt)
             print(f"wrote {a.out}")
         else: print(txt)
+        if check_note(m, a.strict): sys.exit(1)
 
 if __name__ == "__main__":
     main()

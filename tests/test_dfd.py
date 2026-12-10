@@ -956,6 +956,22 @@ class ReviewFixes(unittest.TestCase):
             self.assertIn("3–9", text, lang)
             self.assertNotIn("7±2", text, lang)
 
+    def test_drawio_and_mermaid_warn_about_check_errors(self):
+        bad = os.path.join(HERE, "fixtures", "mutations", "05_black_hole.json")     # one error (R06)
+        good = os.path.join(EX, "biblioteca.json")
+        def run(cmd, model, *flags):
+            with tempfile.TemporaryDirectory() as t:
+                return subprocess.run([sys.executable, "-B", os.path.join(ROOT, "scripts", "dfd.py"), cmd, model, "-o", os.path.join(t, "out"), *flags],
+                                      capture_output=True, text=True, timeout=300)
+        for cmd in ("drawio", "mermaid"):
+            r = run(cmd, bad)
+            self.assertEqual(r.returncode, 0, r.stderr)                              # the output is still written
+            self.assertIn("model has 1 check errors: run check", r.stderr)
+            self.assertEqual(run(cmd, bad, "--strict").returncode, 1)
+            r = run(cmd, good)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertNotIn("check errors", r.stderr)
+
     def test_check_strict_fails_on_warnings_too(self):
         fix = os.path.join(HERE, "fixtures", "mutations")
         def exit_code(name, *flags):
