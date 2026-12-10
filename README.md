@@ -4,7 +4,7 @@ Teaches, interviews, builds, checks and reviews DFDs (context diagram, levels, b
 
 ## Install
 ```bash
-git clone <this repo> ~/dfd-skill
+git clone https://github.com/VK675/dfd-skill.git ~/dfd-skill
 ln -s ~/dfd-skill ~/.claude/skills/dfd                 # the skill
 mkdir -p ~/.claude/agents
 for a in ~/dfd-skill/agents/*.md; do ln -s "$a" ~/.claude/agents/; done   # optional helper agents
