@@ -593,6 +593,19 @@ class InputChecks(unittest.TestCase):
         m = self.base(); m["entities"]["C"] = "  "
         with self.assertRaises(SystemExit): dfd.validate(m, "m.json")
 
+    def test_latin1_file_gets_a_message_not_a_traceback(self):
+        with tempfile.TemporaryDirectory() as t:
+            p = os.path.join(t, "m.json")
+            with open(p, "wb") as f: f.write('{"system": "caf\u00e9"}'.encode("latin-1"))
+            with self.assertRaises(SystemExit) as cm: dfd.load(p)
+            self.assertIn("save the file as UTF-8", str(cm.exception))
+
+    def test_bom_is_accepted(self):
+        with tempfile.TemporaryDirectory() as t:
+            p = os.path.join(t, "m.json")
+            with open(p, "wb") as f: f.write(b"\xef\xbb\xbf" + json.dumps(self.base()).encode("utf-8"))
+            self.assertIn("entities", dfd.load(p))
+
     def test_valid_model_passes(self):
         dfd.validate(self.base(encrypted=True), "m.json")
 

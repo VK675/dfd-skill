@@ -156,10 +156,12 @@ def validate(m, path):
 
 def load(path):
     try:
-        with open(path, encoding="utf-8") as f:
+        with open(path, encoding="utf-8-sig") as f:      # a BOM (Windows editors) is fine
             m = json.load(f, object_pairs_hook=_no_dup_keys)
     except FileNotFoundError:
         raise SystemExit(f"no such file: {path}")
+    except UnicodeDecodeError:
+        raise SystemExit(f"{path}: not UTF-8 text; save the file as UTF-8 (in Notepad: Save as > Encoding: UTF-8)")
     except json.JSONDecodeError as e:
         hint = " (JSON has no // comments: remove them)" if "//" in (e.doc.splitlines()[e.lineno - 1] if e.lineno <= len(e.doc.splitlines()) else "") else ""
         raise SystemExit(f"{path}: not valid JSON at line {e.lineno}, column {e.colno}: {e.msg}{hint}")
