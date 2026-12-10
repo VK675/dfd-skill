@@ -594,6 +594,19 @@ class Outputs(unittest.TestCase):
                 self.assertEqual(r.returncode, 0, r.stderr)
                 self.assertGreater(os.path.getsize(os.path.join(t, out)), 200)
 
+class Terminators(unittest.TestCase):
+    def test_start_end_ellipse_is_a_note_not_a_process(self):
+        xml = ('<mxfile><diagram name="p"><mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>'
+               '<mxCell id="s" value="Início" style="ellipse;fillColor=#000000;" vertex="1" parent="1"><mxGeometry x="0" y="0" width="60" height="30" as="geometry"/></mxCell>'
+               '<mxCell id="a" value="Cliente" style="rounded=0;" vertex="1" parent="1"><mxGeometry x="200" y="0" width="100" height="50" as="geometry"/></mxCell>'
+               '</root></mxGraphModel></diagram></mxfile>')
+        with tempfile.TemporaryDirectory() as t:
+            p = os.path.join(t, "t.drawio")
+            with open(p, "w", encoding="utf-8") as f: f.write(xml)
+            m, notes = dfd.import_drawio([p])
+        self.assertFalse([v for d_ in m["diagrams"] for v in d_["processes"].values()])
+        self.assertTrue(any("start/end terminator" in n for n in notes))
+
 class RussianCounts(unittest.TestCase):
     def test_plural_forms(self):
         from dfd_i18n import counts_text

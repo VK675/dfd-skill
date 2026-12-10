@@ -1684,6 +1684,7 @@ def classify(style, value):
     if PLAIN_GS_PROCESS.match(value or ""): return "process"   # hand-drawn Gane-Sarson: plain box, number on its own line ('1<br>Оформить', '0<hr>АИС')
     return "entity"
 
+TERMINATOR = re.compile(r"^\s*(in[ií]cio|fim|start|end|begin|stop|inicio|fin|comienzo|d[ée]but|anfang|ende|inizio|fine|начало|конец)\s*$", re.I)
 PLAIN_GS_PROCESS = re.compile(r"^\s*P?\d+(\.\d+)*\s*\n\S")
 
 PID = re.compile(r"^\s*P?(\d+(?:\.\d+)*)\.?\s*[-:–]?\s*(.*)$", re.S)
@@ -1749,6 +1750,10 @@ def import_drawio(paths):
                 own_k = style_val(c.get("style"), "dfdKind")
                 if own_k in ("process", "entity", "store") and k not in ("zone", "group"): k = own_k   # written by dfd.py
                 if own_k == "offpage": k = "process"
+                if k == "process" and TERMINATOR.match(val) and not PID.match(val) and not own_k:
+                    notes.append(f"{pname}: '{re.sub(chr(10), ' ', val)}' is a start/end terminator (flowchart style): a DFD has no start or end; "
+                                 "remove it and keep the flows")
+                    continue
                 if k == "edgelabel" or (c.get("parent") in cells and cells[c.get("parent")].get("edge") == "1"):
                     elabels.setdefault(c.get("parent"), []).append(val)
                 elif k == "text":
