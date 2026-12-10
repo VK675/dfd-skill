@@ -59,15 +59,33 @@ UI = {
            "cols": "Erros | Avisos | Notas de desenho / nomes | Fluxos da referência", "unreadable": "ilegível", "eg": "ex.:",
            "counts": "{e} erros, {w} avisos, {n} notas de desenho", "match": "fluxos iguais à referência"},
     "ru": {"errors": "ОШИБКИ", "warns": "ПРЕДУПРЕЖДЕНИЯ", "infos": "ЗАМЕТКИ", "none": "Автоматические правила проблем не нашли. Имена, пропущенные события и состав данных всё равно проверьте глазами.",
-           "total": "{e} ошибок, {w} предупреждений, {n} заметок. Коды объяснены в references/rules.md",
+           "total": "{e}, {w}, {n}. Коды объяснены в references/rules.md",
            "main": "Самое важное", "also": "Также", "names": "Имена и детали (заметки)", "drawing": "Рисунок", "ref_missing": "Потоки эталона, которых нет (по имени)",
            "class": "Сводка по группе", "common": "Частые проблемы (число студентов)", "student": "Студент",
            "cols": "Ошибки | Предупреждения | Замечания: рисунок / имена | Потоки эталона", "unreadable": "не читается", "eg": "напр.:",
-           "counts": "{e} ошибок, {w} предупреждений, {n} замечаний по рисунку", "match": "совпадение потоков с эталоном"},
+           "counts": "{e}, {w}, {n} по рисунку", "match": "совпадение потоков с эталоном"},
 }
 
 def head(code, lang):
     return HEAD.get(lang, {}).get(code, "")
+
+def ru_count(n, one, few, many):
+    """Russian plural: 1 ошибка, 2 ошибки, 5 ошибок."""
+    n = abs(int(n))
+    if n % 10 == 1 and n % 100 != 11: return one
+    if 2 <= n % 10 <= 4 and not 12 <= n % 100 <= 14: return few
+    return many
+
+def counts_text(lang, key, e, w, n):
+    """The summary line with the right word forms (Russian has three)."""
+    U = ui(lang)
+    if lang != "ru":
+        return U[key].format(e=e, w=w, n=n)
+    forms = {"total": ("ошибка", "ошибки", "ошибок"), "warn": ("предупреждение", "предупреждения", "предупреждений"),
+             "note": ("заметка", "заметки", "заметок"), "remark": ("замечание", "замечания", "замечаний")}
+    tpl = U[key]
+    return tpl.format(e=f"{e} {ru_count(e, *forms['total'])}", w=f"{w} {ru_count(w, *forms['warn'])}",
+                      n=f"{n} {ru_count(n, *forms['remark'] if key == 'counts' else forms['note'])}")
 
 def ui(lang):
     return UI.get(lang, UI["en"])

@@ -29,7 +29,7 @@ import argparse, base64, html, json, math, re, sys, unicodedata, urllib.parse, z
 import xml.etree.ElementTree as ET
 import os as _os
 sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
-from dfd_i18n import head, ui
+from dfd_i18n import head, ui, counts_text
 from xml.sax.saxutils import escape as xesc
 
 # ----------------------------------------------------------------- helpers
@@ -374,6 +374,7 @@ def check(m):
     R = dict(RULE_DEFAULTS); R.update(m.get("rules") or {})
     lang = m.get("lang", "en")
     def add(sev, code, where, msg):
+        if any(i["code"] == code and i["diagram"] == where and i["message"] == msg for i in issues): return   # no repeats
         issues.append({"severity": sev, "code": code, "diagram": where, "message": msg})
 
     by_expands = {d["expands"]: d for d in m["diagrams"]}
@@ -736,7 +737,7 @@ def print_report(m, issues):
             cur = i["severity"]; print(f"\n{names[cur]}")
         print(f"  [{i['code']}] {i['diagram']}: {msg_text(i, lang)}")
     c = {s: sum(1 for i in issues if i["severity"] == s) for s in ("error", "warn", "info")}
-    print("\n" + U["total"].format(e=c["error"], w=c["warn"], n=c["info"]))
+    print("\n" + counts_text(lang, "total", c["error"], c["warn"], c["info"]))
 
 
 # ----------------------------------------------------------------- geometry of lower-level pages (ports + labels)
@@ -2454,7 +2455,7 @@ def grade(paths, rules=None, reference=None, top=3, lang=None):
                 k_ = (i["code"], i["message"])
                 if k_ not in seen_l: seen_l.add(k_); out_.append(i)
             return out_
-        lines = [f"# {name}", "", U["counts"].format(e=n_err, w=n_warn, n=len(notes)) + (f", {U['match']}: {recall}" if r else ""), ""]
+        lines = [f"# {name}", "", counts_text(lang, "counts", n_err, n_warn, len(notes)) + (f", {U['match']}: {recall}" if r else ""), ""]
         main = once(sorted((i for i in iss if i["severity"] in ("error", "warn")), key=teach_weight))[:top]
         if main:
             lines += [f"## {U['main']}", ""] + [f"- **{i['code']}** ({i['diagram']}): {clean(msg_text(i, L))}" for i in main] + [""]

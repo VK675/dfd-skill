@@ -594,6 +594,12 @@ class Outputs(unittest.TestCase):
                 self.assertEqual(r.returncode, 0, r.stderr)
                 self.assertGreater(os.path.getsize(os.path.join(t, out)), 200)
 
+class RussianCounts(unittest.TestCase):
+    def test_plural_forms(self):
+        from dfd_i18n import counts_text
+        self.assertTrue(counts_text("ru", "total", 1, 2, 5).startswith("1 ошибка, 2 предупреждения, 5 заметок"))
+        self.assertTrue(counts_text("ru", "total", 11, 0, 0).startswith("11 ошибок"))
+
 class VagueNames(unittest.TestCase):
     def test_generic_process_names_are_flagged(self):
         m = dfd.load(os.path.join(FIX, "eng_flat.json"))
