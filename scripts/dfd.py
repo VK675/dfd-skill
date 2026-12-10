@@ -2232,7 +2232,7 @@ ARRANGE_GRID = (320, 210)
 ENTITY_INSIDE_COST = 300     # an entity strictly inside the used area (not on the outside of the page); ~3 crossings
 COPY_COST = 90      # a copy must save about one crossing or a long detour to be worth it (dfd-viewer test)   # cell size (px): room for flow labels between shapes
 
-def arrange(m, di, copies=None, cols=None, rows=None, iters=40000, seed=7):
+def arrange(m, di, copies=None, cols=None, rows=None, iters=40000, seed=7, grid=None):
     """Place the elements of diagram di on a grid so that flows cross as little as possible.
     copies: {"CLI": 2, "D2": 2} draws extra copies; each flow uses the copy nearest its other end.
     Returns {"id": [x, y]} (top-left corners) for the diagram's "positions"."""
@@ -2249,7 +2249,7 @@ def arrange(m, di, copies=None, cols=None, rows=None, iters=40000, seed=7):
     n = len(nodes)
     cols = cols or max(5, math.ceil(math.sqrt(n * 1.6)))
     rows = rows or math.ceil(n * 1.35 / cols) + 1
-    GX, GY = ARRANGE_GRID
+    GX, GY = grid or ARRANGE_GRID
     cells = [(c, r) for r in range(rows) for c in range(cols)]
     sz = {x: size(m, d, x) for x in nodes}
     pairs, mult = [], {}
@@ -2356,9 +2356,9 @@ def arrange(m, di, copies=None, cols=None, rows=None, iters=40000, seed=7):
     crossings = round(best // 100)
     return orient(m, d, out), best, crossings
 
-def entities_inside(m, di, pos):
+def entities_inside(m, di, pos, grid=None):
     """Entities of an auto-arranged page that sit strictly inside the used grid area (arrange's cell rule)."""
-    GX, GY = ARRANGE_GRID
+    GX, GY = grid or ARRANGE_GRID
     d = m["diagrams"][di]; cell = {}
     for x, v in pos.items():                 # [x, y] or [x, y, w, h]
         px, py = v[0], v[1]
@@ -2460,11 +2460,11 @@ def layout_rank(met, pos, refine=False):
             met["longest_flow"] / 400)
 
 def _arrange_job(args):
-    m, di, copies, iters, seed = args
-    pos, _, _ = arrange(m, di, copies, iters=iters, seed=seed)
+    m, di, copies, iters, seed, grid = args
+    pos, _, _ = arrange(m, di, copies, iters=iters, seed=seed, grid=grid)
     met = _metrics_for(m, di, pos)
-    if met is not None: met["entities_inside"] = len(entities_inside(m, di, pos))
-    return copies, seed, pos, met
+    if met is not None: met["entities_inside"] = len(entities_inside(m, di, pos, grid))
+    return copies, seed, pos, met, grid
 
 def copy_candidates(m, di):
     """Copy options worth trying: none, then the busiest entities/stores (4+ flows) one and two at a time."""
@@ -2479,6 +2479,26 @@ def copy_candidates(m, di):
     if len(busy) >= 2: opts.append({busy[0]: 2, busy[1]: 2})
     if len(busy) >= 3: opts.append({x: 2 for x in busy})
     return opts
+
+def label_grid(m, d):
+    """Grid (column pitch, row pitch) for one page (visual.md, item D). Flows between the same two elements are parallel
+    lanes whose labels stack in the gap between their shapes: six two-line labels between two 100 px processes overlapped
+    each other and the shapes. Rows go as far apart as the largest stack needs; columns go as wide as the widest label
+    plus the widest process, so a label beside a horizontal flow does not run over a shape. A page without a label stack
+    keeps the default ARRANGE_GRID."""
+    need_y = ARRANGE_GRID[1]
+    groups = {}
+    for f in d["flows"]:
+        if f["from"] != f["to"]: groups.setdefault(frozenset((f["from"], f["to"])), []).append(f)
+    for k, fl in groups.items():
+        a, b = tuple(k)
+        stack = sum(label_size(flow_text(f))[1] + ATTACH_GAP for f in fl)
+        need_y = max(need_y, stack + (size(m, d, a)[1] + size(m, d, b)[1]) / 2)
+    if need_y <= ARRANGE_GRID[1]: return ARRANGE_GRID
+    widest = max((label_size(flow_text(f))[0] for f in d["flows"]), default=0)
+    proc_w = max((size(m, d, x)[0] for x in d["processes"]), default=0)
+    need_x = max(ARRANGE_GRID[0], widest + proc_w + 20)
+    return (int(math.ceil(need_x / 10) * 10), int(math.ceil(need_y / 10) * 10))
 
 def _baseline_metrics(m, di):
     """Metrics of the plain automatic layout (saved positions left out), with its entities inside, so that the
@@ -2497,7 +2517,10 @@ def auto_layout(m, di, tries=4, iters=15000, workers=None, log=print, budget=150
     from concurrent.futures import ProcessPoolExecutor, as_completed, TimeoutError as FTimeout
     opts = copy_candidates(m, di)
     opts = opts[:1] + opts[1:][::-1]                     # no copies, then the richest copy sets first: dense pages need them
-    jobs = [(m, di, c, iters, s) for s in range(1, tries + 1) for c in opts]   # every option gets a seed early
+    grids = [ARRANGE_GRID]
+    wide = label_grid(m, m["diagrams"][di])             # label-heavy page: room for its label stacks and labels
+    if wide != ARRANGE_GRID: grids.append(wide)
+    jobs = [(m, di, c, iters, s, g) for s in range(1, tries + 1) for c in opts for g in grids]   # every option gets a seed early
     base_met = _baseline_metrics(m, di)
     best = (layout_rank(base_met, None), None, base_met, "automatic layout")
     t0, done = time.time(), 0
@@ -2505,10 +2528,10 @@ def auto_layout(m, di, tries=4, iters=15000, workers=None, log=print, budget=150
     futs = [ex.submit(_arrange_job, j) for j in jobs]
     try:
         for fu in as_completed(futs, timeout=budget):
-            copies, seed, pos, met = fu.result(); done += 1
+            copies, seed, pos, met, grid = fu.result(); done += 1
             r = layout_rank(met, pos)
             if r < best[0]:
-                best = (r, pos, met, f"arrange copies={copies or 'none'} seed={seed}")
+                best = (r, pos, met, f"arrange copies={copies or 'none'} seed={seed} grid={grid[0]}x{grid[1]}")
             print(f"\r  {done}/{len(jobs)} layouts tried, best: {best[2]['crossings'] if best[2] else '?'} crossings, "
                   f"{time.time() - t0:.0f} s", end="", file=sys.stderr, flush=True)
             if best[2] and best[0][:4] == (0, 0, 0, 0) and done >= len(jobs) // 2:
