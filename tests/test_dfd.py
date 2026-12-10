@@ -928,6 +928,15 @@ class ReviewFixes(unittest.TestCase):
         self.assertTrue(dfd.CONTROL.search(" " + dfd.norm("Pedido si hay stock") + " "))
         self.assertFalse(dfd.CONTROL.search(" " + dfd.norm("Gestión de sistemas") + " "))   # a word that starts with "si" is not "si"
 
+    def test_technology_names_are_noted_in_every_profile(self):
+        m = dfd.load(os.path.join(FIX, "eng_flat.json"))            # threat-model profile: no levels
+        m["diagrams"][0]["flows"][0]["name"] = "Token JWT"
+        sid = next(iter(m["stores"]))
+        m["stores"][sid] = "Base de dados PostgreSQL"
+        messages = [i["message"] for i in dfd.check(m) if i["code"] == "N09"]
+        self.assertTrue(any("Token JWT" in s for s in messages), messages)          # the flow
+        self.assertTrue(any("PostgreSQL" in s for s in messages), messages)         # the store
+
 class FourLevels(unittest.TestCase):
     """A fourth page: the decomposition of process 2.1 of the library example. Balanced, drawn and read back without loss."""
     def model(self):

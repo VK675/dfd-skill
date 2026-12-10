@@ -447,7 +447,7 @@ def check(m):
             for x_, k_ in ((a, ka), (b, kb)):
                 if k_ == "offpage" and d["expands"] not in (None, x_) and depth(x_) > depth(d["expands"]):
                     add("error", "R15", W, nm=nm, x=disp_pid(x_), parent=disp_pid(x_.split('.')[0]))
-            if nm and not (m.get("physical") or flat(m)) and is_medium(nm):
+            if nm and not m.get("physical") and is_medium(nm):
                 add("info", "N09.flow", W, nm=nm)
             if f.get("control") and not R["control_flows_allowed"]:
                 add("warn", "N10.marked", W, nm=nm)
@@ -562,7 +562,7 @@ def check(m):
         if d["expands"] is not None: exp[d["expands"]] = exp.get(d["expands"], 0) + 1
     for P, n in exp.items():
         if n > 1: add("error", "S06.decomp", "model", n=n, p=disp_pid(P))
-    if not (m.get("physical") or flat(m)):
+    if not m.get("physical"):                              # every profile: names carry data, technology goes to annotations
         for sid, nm in m["stores"].items():
             if is_medium(nm):
                 add("info", "N09.store", "model", sid=sid, nm=nm)
