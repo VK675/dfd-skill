@@ -76,7 +76,7 @@ Use `references/theory.md`. Explain with one small example from the user's own d
 
 ### Elicit - interview before drawing
 Use `references/questions.md`. Order: boundary → entities → events (including time-triggered ones) → outputs → stores → data contents → exceptions → (engineer mode) security.
-- A vague request, or no material at all, means Elicit before any diagram, even when the help level is draft: the first reply asks, it does not draw.
+- A vague request, or no material at all, means Elicit before any diagram, even when the help level is draft: the first reply asks, it does not draw, and restates in one line what the user has said so far, asking whether that is right.
 - The first message asks the purpose (U1) as a question with its default, even when the request already suggests the answer; never state it as a fact (no "trabalho real").
 - Three to five questions per message, never more, in plain words ("who sends you information?", never "list the external entities"). The first block asks who sends information in, what data moves, and what the company keeps (stores); logistics (who drives, which vehicle) only when it changes the data; the rest waits for the next message. Ask about **data**, not screens and not step order. After each block, restate the model in a short table and ask "did I get this right?".
 - When the user does not know (fictional company), offer 2–3 realistic options labelled as examples and record the choice in an **Assumptions** list.
