@@ -728,6 +728,30 @@ class InputChecks(unittest.TestCase):
     def test_valid_model_passes(self):
         dfd.validate(self.base(encrypted=True), "m.json")
 
+class LanguageGuess(unittest.TestCase):
+    def import_labels(self, labels):
+        cells = "".join(f'<mxCell id="c{i}" value="{v}" style="rounded={1 if v[:1].isdigit() else 0};" vertex="1" parent="1"><mxGeometry x="{i * 150}" y="0" width="120" height="50" as="geometry"/></mxCell>'
+                        for i, v in enumerate(labels))
+        xml = ('<mxfile><diagram name="p"><mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>'
+               + cells + '</root></mxGraphModel></diagram></mxfile>')
+        with tempfile.TemporaryDirectory() as t:
+            p = os.path.join(t, "o.drawio")
+            with open(p, "w", encoding="utf-8") as f: f.write(xml)
+            return dfd.import_drawio([p])
+
+    def test_small_unaccented_portuguese_page_is_portuguese_and_says_so(self):
+        m, notes = self.import_labels(["Cliente", "1 Registar encomenda", "Encomenda", "Recibo"])
+        self.assertEqual(m["lang"], "pt")
+        self.assertTrue(any("language guessed: pt" in n for n in notes))
+
+    def test_small_english_page_stays_english(self):
+        m, _ = self.import_labels(["Customer", "1 Register order", "Order", "Receipt"])
+        self.assertEqual(m["lang"], "en")
+
+    def test_guess_is_a_vote_over_labels(self):
+        self.assertEqual(dfd.guess_label_lang(["Cliente", "Registar encomenda", "Fornecedor"]), ("pt", 1))
+        self.assertEqual(dfd.guess_label_lang([]), ("en", 0))
+
 class ProcessZero(unittest.TestCase):
     def test_process_zero_on_a_threat_model_page_is_not_its_own_parent(self):
         m = dfd.load(os.path.join(FIX, "eng_flat.json"))

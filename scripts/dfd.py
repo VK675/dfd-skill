@@ -1728,6 +1728,20 @@ def sync_positions(m_raw, path):
         out[di] = pos
     return out, notes
 
+def guess_label_lang(labels):
+    """Own vote over every label, not over one joined text: a page with few words still shows its language in its
+    accents, its function words and its verb forms ('Registar encomenda'). Returns (lang, votes for that lang)."""
+    votes = {"ru": 0, "pt": 0, "en": 0}
+    for lab in labels:
+        words = [norm(w) for w in (lab or "").split() if w]
+        if not words: continue
+        if re.search(r"[а-яё]", lab, re.I): votes["ru"] += 1
+        elif re.search(r"[çãõáéíóúâêô]|\b(de|do|da|dos|das|para|n[íi]vel|diagrama)\b", lab, re.I): votes["pt"] += 1
+        elif re.search(r"\b(the|of|and|to|with|for)\b", lab, re.I) or (len(words) > 1 and words[0] in VERB_EN): votes["en"] += 1
+        elif len(words) > 1 and looks_like_verb(lab, "pt"): votes["pt"] += 1
+    best = max(votes, key=lambda k: (votes[k], k == "en"))          # ties go to en, the default
+    return best, votes[best]
+
 def import_drawio(paths, notation=None):
     notes = []
     m = {"system": "", "lang": "pt", "levels": "context-is-0", "notation": "yourdon",
@@ -1994,13 +2008,14 @@ def import_drawio(paths, notation=None):
             if t not in used_texts and len(v) < 60 and not re.search(r"(?i)\b(dfd|diagrama|n[ií]vel|level|context|контекст|уровень)\b|^\*", v):
                 notes.append(f"{pname}: free text '{re.sub(chr(10), ' ', v)}' not attached to anything (title? legend? orphan label?)")
         m["diagrams"].append(d)
-    corpus = " ".join([*m["entities"].values(), *m["stores"].values(),
-                       *(v for d_ in m["diagrams"] for v in d_["processes"].values()),
-                       *(f_.get("name", "") for d_ in m["diagrams"] for f_ in d_["flows"]),
-                       *(d_.get("title", "") for d_ in m["diagrams"])])
-    if re.search(r"[а-яё]", corpus, re.I): m["lang"] = "ru"
-    elif re.search(r"[çãõáéíóúâêô]|\b(de|do|da|dos|das|para|n[íi]vel|diagrama)\b", corpus, re.I): m["lang"] = "pt"
-    else: m["lang"] = "en"
+    labels = [*m["entities"].values(), *m["stores"].values(),
+              *(v for d_ in m["diagrams"] for v in d_["processes"].values()),
+              *(f_.get("name", "") for d_ in m["diagrams"] for f_ in d_["flows"]),
+              *(d_.get("title", "") for d_ in m["diagrams"])]
+    lang_, votes_ = guess_label_lang(labels)
+    m["lang"] = lang_
+    if votes_ < 3:
+        notes.append(f"language guessed: {lang_} (from {votes_} label(s) with a clear sign); set --lang if it is wrong")
     titles = [(d_["expands"], d_.get("title", "") + " " + d_.get("page", "")) for d_ in m["diagrams"]]
     if any(e_ is None and re.search(r"(n[íi]vel|level|уровень)\s*0", t_, re.I) for e_, t_ in titles):
         m["levels"] = "context-is-0"
