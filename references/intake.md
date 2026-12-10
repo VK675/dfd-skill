@@ -43,11 +43,11 @@
 | U24 | What did you lose marks for last time? | — | which problems go first in the coach reply |
 | U25 | Which shape do stores and the system boundary use: open bar, labelled box, or dashed container? Are external entities plain rectangles? | open bar for stores, dashed or solid box for the boundary, entities as rectangles | before drawing level 1; grayscale check (U18) |
 | T1 | (teacher) Per-student reports, a class summary of common errors, or both? Rubric with weights? Your own reference model? | both; no weights | before `grade` |
-| T5 | (teacher) Should naming notes (noun process names, "dados", Excel) count, and how many points per code? | they count as notes, no points | how to read the Names section of `grade`; weights for a rubric |
-| T6 | (teacher) May student names appear in the reports and class table, or anonymise? | anonymise before sharing | file names used as row names |
 | T2 | (teacher) In which language should the reports be, and will students read them directly? | the class language; written to be read by students | `grade --lang`, tone of the messages |
 | T3 | (teacher) How do submissions arrive: .drawio, PNG/PDF, Lucidchart/Visio exports? | .drawio | `grade` reads .drawio/.json; images must be transcribed first (one by one, with the student's file name) |
 | T4 | (teacher) Must names match the brief exactly, or are synonyms fine? | synonyms fine | how to read the reference comparison: exact names count; the near-match list shows synonyms and typos |
+| T5 | (teacher) Should naming notes (noun process names, "dados", Excel) count, and how many points per code? | they count as notes, no points | how to read the Names section of `grade`; weights for a rubric |
+| T6 | (teacher) May student names appear in the reports and class table, or anonymise? | anonymise before sharing | file names used as row names |
 
 ## Tier 3: engineer mode
 
@@ -62,10 +62,13 @@
 | E7 | What is out of scope (shared platform, identity provider, cloud provider internals)? | shared platforms as external entities |
 | E8 | What are the crown jewels (the data or function whose loss hurts most), and who is the attacker: outsider, malicious tenant/customer, insider, compromised dependency? | customer PII and payments; outsider + compromised dependency | prioritises STRIDE rows |
 | E9 | Does an LLM, agent or ML model sit in a data path? Where do prompts, retrieved documents, tool outputs and training data come from, and what can its output trigger? | ask whenever "AI", "model" or "agent" appears | new trust boundaries: prompt injection, poisoning, excessive agency (OWASP LLM Top 10) |
-| E16 | Should internal flows be covered too, or only boundary crossings? Which risk scale: likelihood × impact, CVSS, DREAD, the team's own? | crossings first, likelihood × impact (high/medium/low) | `stride --all-flows`; add a column for the rating |
+| E10 | Is there an existing threat model or DFD to update? What changed since: new service, third party, data class, boundary? | start fresh | delta modelling; `dfd.py diff old.json new.json` |
+| E11 | Where do findings go (Jira, GitHub issues) and who owns each? | GitHub issues, owner = service owner | a session is done only when work items exist (Microsoft SDL) |
+| E12 | Which jurisdictions and regulations apply (GDPR, HIPAA, PCI DSS, data residency)? | GDPR if EU users | classification tags, which crossings matter, art. 30 / PCI 1.2.4 views |
 | E13 | (if E9) Which tools can the agent call, under which identity, and which of them change data or send messages? Does any write run without a person approving it? | read-only tools; writes need approval | LLM06 excessive agency; `human_approval` flags |
 | E14 | (if E9) Who provides the model? Does the provider keep prompts (zero-retention, DPA, region)? | assume it keeps them 30 days | LLM02, LLM03, GDPR transfers |
 | E15 | (if E9) Which content reaches the model's context: user text, retrieved documents (who can write them?), tool output, e-mails? | everything listed is untrusted | indirect-injection boundaries, `retrieval` stores |
+| E16 | Should internal flows be covered too, or only boundary crossings? Which risk scale: likelihood × impact, CVSS, DREAD, the team's own? | crossings first, likelihood × impact (high/medium/low) | `stride --all-flows`; add a column for the rating |
 | E17 | (if E9) Which agent actions are irreversible or move money, hardware or many messages (refunds, valves, bulk e-mail)? | treat every write as reversible only if it is logged and undoable | which `human_approval` flags are needed; severity of E04 |
 | E18 | (if E9) Where is model output rendered or executed: HTML, markdown, SQL, shell, another user's screen? | shown to the same user as text | LLM05 improper output handling becomes concrete |
 | E19 | (if E9) Is the retrieval store shared between customers/tenants? Who can upload into it? | shared, staff upload | LLM08 access control per document, LLM04 poisoning |
@@ -74,9 +77,6 @@
 | E22 | Do several customers or tenants share one process or store (one database, one service)? Who can read another tenant's rows? | shared, isolated by tenant id | cross-tenant disclosure; one store per tenant or a tenant column |
 | E23 | Are there queues, caches, backups or replicas with copies of the same data? Where do they run and how long is data kept? | yes if the system has them; each copy is its own store | hidden stores (PCI DSS 1.2.4, GDPR art. 30 retention) |
 | E24 | Besides the model provider (E14), which third parties process personal data for you? For each: is a DPA signed (controller/processor) and where is the data stored? | ask per processor; no DPA = a finding | GDPR art. 28 processors, transfers; `classification` and crossings |
-| E10 | Is there an existing threat model or DFD to update? What changed since: new service, third party, data class, boundary? | start fresh | delta modelling; `dfd.py diff old.json new.json` |
-| E11 | Where do findings go (Jira, GitHub issues) and who owns each? | GitHub issues, owner = service owner | a session is done only when work items exist (Microsoft SDL) |
-| E12 | Which jurisdictions and regulations apply (GDPR, HIPAA, PCI DSS, data residency)? | GDPR if EU users | classification tags, which crossings matter, art. 30 / PCI 1.2.4 views |
 
 ## Checkpoint questions (during the work)
 
