@@ -2303,6 +2303,60 @@ def _metrics_for(m, di, pos):
         return None
     return d.get("_metrics")
 
+REFINE_MOVES = ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (-1, -1), (1, -1), (-1, 1))
+
+def _judge_job(args):
+    """Worker: the ranking of one set of positions on its page (module level, so a process pool can run it)."""
+    m, di, pos = args
+    met = _metrics_for(m, di, pos)
+    if met is None: return (9e9,), None
+    met["entities_inside"] = len(entities_inside(m, di, pos))
+    return layout_rank(met, pos), met
+
+def _shapes_apart(m, d, pos, x, gap=16):
+    """Does element x keep at least `gap` px between its box and every other element's box?"""
+    ax, ay = pos[x][0], pos[x][1]; aw, ah = size(m, d, x)
+    for y, v in pos.items():
+        if y == x: continue
+        bx, by = v[0], v[1]; bw, bh = size(m, d, y)
+        dx = max(bx - (ax + aw), ax - (bx + bw), 0); dy = max(by - (ay + ah), ay - (by + bh), 0)
+        if math.hypot(dx, dy) < gap: return False
+    return True
+
+def refine_positions(m, di, pos, step=16, budget=300, workers=None, log=print):
+    """Local search from a finished page (its saved positions). Each round moves every element by one step (step px)
+    in eight directions, judges all those moves on the real page ranking in parallel, and keeps the best move only if
+    it is strictly better. It stops when no move helps or the budget is spent, so the result is never worse than the
+    start. Positions are top-left corners, as in the model. Returns (positions, metrics before, metrics after)."""
+    import os, time
+    from concurrent.futures import ProcessPoolExecutor
+    d = m["diagrams"][di]
+    cur = {x: list(v[:2]) for x, v in pos.items()}
+    rank, met = _judge_job((m, di, cur))
+    start_met = met
+    t0, rounds = time.time(), 0
+    ex = ProcessPoolExecutor(max_workers=workers or max(1, (os.cpu_count() or 2) - 1))
+    try:
+        while time.time() - t0 < budget:
+            moves = []
+            for x in cur:
+                for dx, dy in REFINE_MOVES:
+                    p = {k: list(v) for k, v in cur.items()}
+                    p[x] = [cur[x][0] + dx * step, cur[x][1] + dy * step]
+                    if p[x][0] < 0 or p[x][1] < 0 or not _shapes_apart(m, d, p, x): continue
+                    moves.append(p)
+            if not moves: break
+            judged = list(ex.map(_judge_job, [(m, di, p) for p in moves], chunksize=2))
+            k = min(range(len(moves)), key=lambda i: judged[i][0])
+            if not judged[k][0] < rank: break
+            cur, rank, met = moves[k], judged[k][0], judged[k][1]
+            rounds += 1
+            log(f"  round {rounds}: crossings {met['crossings']}, labels on other lines {met['labels_on_other_lines']}, "
+                f"detached {met.get('labels_detached')}, {time.time() - t0:.0f} s")
+    finally:
+        ex.shutdown(wait=False, cancel_futures=True)
+    return cur, start_met, met
+
 def layout_rank(met, pos):
     """Lexicographic: zone intruders, entities inside the page, crossings, lines through shapes, labels on shapes,
     label overlaps, copies used, then labels on other lines, detached labels and the longest flow (visual.md ranking)."""
@@ -2647,6 +2701,8 @@ def main():
     lo.add_argument("--budget", type=int, default=150, help="seconds per page (best result so far is kept)")
     lo.add_argument("--all", action="store_true", help="also redo pages that already have positions")
     lo.add_argument("--write", action="store_true")
+    lo.add_argument("--refine", action="store_true", help="polish the saved positions of a page by single-element moves; "
+                                                          "a move is kept only if the page ranking gets better")
     li = sub.add_parser("lineage"); li.add_argument("model"); li.add_argument("flow"); li.add_argument("--field")
     so = sub.add_parser("stories"); so.add_argument("model")
     df = sub.add_parser("diff"); df.add_argument("first"); df.add_argument("second")
@@ -2797,6 +2853,17 @@ def main():
         idx = [a.diagram] if a.diagram is not None else range(len(m["diagrams"]))
         for di in idx:
             d = m["diagrams"][di]
+            if a.refine:
+                if d["expands"] is None or not d.get("positions"):
+                    print(f"{diagram_title(m, d)}: nothing to refine (needs saved positions on a lower-level page)"); continue
+                print(diagram_title(m, d))
+                pos, before, after = refine_positions(m, di, d["positions"], budget=a.budget)
+                keys = ("crossings", "lines_through_shapes", "labels_on_shapes", "label_overlaps", "labels_on_other_lines",
+                        "labels_detached", "labels_on_zone_lines", "longest_flow")
+                print("  before: " + json.dumps({k: before.get(k) for k in keys}))
+                print("  after:  " + json.dumps({k: after.get(k) for k in keys}))
+                raw["diagrams"][di]["positions"] = pos
+                continue
             if d.get("positions") and not a.all and a.diagram is None:
                 print(f"{diagram_title(m, d)}: has positions, kept (use --all to redo)"); continue
             if d["expands"] is None: continue          # the context page has its own radial layout

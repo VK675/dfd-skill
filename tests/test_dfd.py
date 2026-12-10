@@ -786,6 +786,25 @@ class LabelDistance(unittest.TestCase):
         self.assertEqual(ctx["labels_detached"], 0)
         self.assertEqual(ctx["label_overlaps"], 0)
 
+class Refine(unittest.TestCase):
+    """layout --refine starts from saved positions and never returns a worse page (strict improvements only)."""
+    def test_refinement_never_makes_a_page_worse_and_keeps_its_elements(self):
+        m = dfd.load(os.path.join(EX, "biblioteca.json"))
+        di = 2                                                    # a small saved page (9 flows) keeps the test fast
+        pos = {k: list(v) for k, v in m["diagrams"][di]["positions"].items()}
+        cur, met_before, met_after = dfd.refine_positions(m, di, pos, budget=4, workers=2, log=lambda *_: None)
+        self.assertEqual(set(cur), set(pos))
+        self.assertLessEqual(dfd.layout_rank(met_after, cur), dfd.layout_rank(met_before, pos))
+
+    def test_a_move_that_puts_two_shapes_on_each_other_is_refused(self):
+        m = dfd.load(os.path.join(EX, "biblioteca.json"))
+        d = m["diagrams"][1]
+        x, y = list(d["positions"])[:2]
+        ok = {x: [100, 100], y: [100 + 1000, 100]}
+        clash = {x: [100, 100], y: [110, 110]}
+        self.assertTrue(dfd._shapes_apart(m, d, ok, y))
+        self.assertFalse(dfd._shapes_apart(m, d, clash, y))
+
 class ZoneOutlines(unittest.TestCase):
     def test_a_label_box_touches_an_outline_only_when_a_side_is_crossed(self):
         rect = (0, 0, 100, 100)
