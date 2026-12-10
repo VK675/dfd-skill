@@ -78,11 +78,11 @@ N01 uses a verb lexicon (en, ~250 business verbs), the infinitive endings (pt -a
 | Code | Sev | Meaning |
 |---|---|---|
 | E01 | warn | A flow crosses a trust boundary with neither `protocol` nor `auth`; or it enters from an external entity with a protocol but no `auth` (webhooks, public forms). Write the decision even when it is "none": `"auth": "none (public sign-up, rate-limited)"`. |
-| E02 | error (info with `accepted_risk`) | A flow with a data class (`data`) crosses a boundary with `"encrypted": false`. Encrypt in transit or record the accepted risk, owner and review date. |
+| E02 | error (info with `accepted_risk`; a flow with only a recorded risk gets an info note) | A flow with a data class (`data`) crosses a boundary with `"encrypted": false`, on any page, the context page too. Encrypt in transit or record the accepted risk, owner and review date. A child flow that only inherits its parent's plaintext or risk does not repeat the parent's E02; a child that sets its own `encrypted`, `data` or `accepted_risk` gets its own. |
 | E04 | warn | Taint path (own check): content from an external entity, a model provider or a retrieval store reaches an `agent` that sends data to a store or to a tool process that changes data, with no flow on the way marked `validated` or `human_approval`. Prompt injection (LLM01) turning into excessive agency (LLM06). |
 | S07 | error | An `"ai"` entry uses a kind other than `llm`, `agent`, `retrieval`. |
 | E05 | error with data / warn | A flow crosses a boundary over a protocol without TLS (HTTP, MQTT, FTP, telnet, SMTP, WS, LDAP, Modbus...) and `encrypted` is not set: use the TLS variant or record `accepted_risk`. `"auth": "none"` (or nenhum, anonymous, public, нет) is read as no authentication: E01 becomes an info note (a recorded decision) and the worksheet lists spoofing/tampering. |
-| E03 | warn | A child flow refines a classified parent flow but has a different (or no) class: classification must survive decomposition. |
+| E03 | warn | A child flow refines a classified parent flow but sets a different class of its own (E03), or has no class and no single parent flow to inherit one from (E03.none: add `data` to the flow, or remove the class from the parent if it should carry none). A child flow with no class of its own inherits its parent's (`model-format.md`, Inheritance), so classification survives decomposition. |
 
 ## Field ledger (G), info level, own method
 
@@ -95,7 +95,7 @@ N01 uses a verb lexicon (en, ~250 business verbs), the infinitive endings (pt -a
 |---|---|---|---|
 | B01 | error | A flow of the parent process is missing in the child (or split into parts the dictionary does not define) | add it to the child, or define `Parent flow = part + part` in the dictionary |
 | B02 | error | The child has an external flow the parent does not show | add it to the parent (and to the context if it crosses the boundary), or remove it |
-| B03 | error | A child flow with an entity matches none of the parent's flows with that entity (same direction) | add it to the parent, or define it as part of a parent flow in the dictionary |
+| B03 | error | A child flow with an entity matches none of the parent's flows with that entity (same direction). A renamed flow (one parent flow missing, one child flow matching none) is this one error with the rename hint (B03.rename), not B01 plus B03. | add it to the parent, or define it as part of a parent flow in the dictionary; for a rename, use the parent's name for the child flow, or rename the parent flow |
 | B04 | warn | Parent shows the process using a store; the child does not | connect a child process to the store |
 | B06 | error | A parent flow is split on the child into dictionary parts, but some required part travels on no child flow (partial split). Optional parts `( )` are not required. | "Where does the item list of the pickup request go on this page?" |
 | B05 | error / info | A store first appears in the child: **info** if only this process uses it (local store, correct); **error** if other processes use it too (then the parent must show it) | |
