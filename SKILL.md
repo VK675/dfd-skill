@@ -75,7 +75,7 @@ Use `references/theory.md`. Explain with one small example from the user's own d
 
 ### Elicit - interview before drawing
 Use `references/questions.md`. Order: boundary → entities → events (including time-triggered ones) → outputs → stores → data contents → exceptions → (engineer mode) security.
-- 3–5 questions per message, in plain words ("who sends you information?", never "list the external entities"). Ask about **data**, not screens and not step order. After each block, restate the model in a short table and ask "did I get this right?".
+- Three to five questions per message, never more, in plain words ("who sends you information?", never "list the external entities"). The first block asks who sends information in, what data moves, and what the company keeps (stores); the rest waits for the next message. Ask about **data**, not screens and not step order. After each block, restate the model in a short table and ask "did I get this right?".
 - When the user does not know (fictional company), offer 2–3 realistic options labelled as examples and record the choice in an **Assumptions** list.
 - Collect 3–6 **stories** in the user's words: one per main event, at least one exception and one time-triggered case. They become `"stories"` and are replayed against every draft (`dfd.py stories`). Build the **event list** (event | external or temporal | trigger data | response = process | outputs | stores).
 - The method details (artefacts first, time-triggered events, business rules, drafting early, the simulated stakeholder) are in `references/questions.md`, section Interview method.
