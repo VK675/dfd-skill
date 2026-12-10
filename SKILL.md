@@ -145,7 +145,7 @@ Naming the arrow that is wrong is fine; naming what it should be is not.
 
 - [ ] Level naming, notation and language match the course or team convention; every page is titled.
 - [ ] Context diagram: one process, every entity, every boundary flow, no stores.
-- [ ] `dfd.py check` shows no errors; each warning is fixed or explained; G01 notes answered (input added or field marked calculated).
+- [ ] `dfd.py check` shows no errors; each warning is fixed or explained; G01 notes answered (input added, or the field really is computed from the model's other fields or flows).
 - [ ] `dfd.py stories` passes (no stories: skip), and every process is touched by some story (or its event is explained).
 - [ ] H-checks done (`references/rules.md`): no grey holes, events complete incl. time-triggered, exceptions covered, logical names.
 - [ ] The data dictionary defines every flow and store; it matches the ER model if there is one.
