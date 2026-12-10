@@ -1,0 +1,7 @@
+schema_version: "1.1"
+name: engineer-threat-model
+expected_outcome: |
+  Engineer mode. The response names the trust boundaries (the mobile app and the internet side, the internal
+  services, the external card provider), says which flows cross them, lists STRIDE threats as candidates for
+  review rather than verified findings, lists its assumptions, and keeps the logical view (processes, stores,
+  flows named by the data they carry) apart from technical annotations such as JWT, PostgreSQL or HTTPS.

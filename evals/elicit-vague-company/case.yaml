@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: elicit-vague-company
+expected_outcome: |
+  Elicit mode. The request does not give enough data for a model, so the response gives no full model yet, asks
+  three to five plain questions about who sends information to the company, what data moves and what the company
+  keeps, restates briefly what it understood for confirmation, and asks once what the diagram is for.

@@ -1,0 +1,7 @@
+schema_version: "1.1"
+name: draft-club-signup
+expected_outcome: |
+  Draft mode. The request is informal and not graded, so the response gives a quick draft DFD (at least the
+  context diagram with its flows) and lists the assumptions it made, asking at most three short questions. It
+  does not treat the work as graded and does not ask about AI policy, because nothing in the request says it is
+  a course assignment.
