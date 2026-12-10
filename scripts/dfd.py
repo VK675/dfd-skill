@@ -683,7 +683,7 @@ def check(m):
             cnames = child_ext.get((x, dr), [])
             pcomps_all = set().union(*(components(m, pn) for pn in pnames))
             miss = [pn for pn in pnames if not any(norm(cn) in components(m, pn) or any(norm(b) in components(m, pn) for b in split_bundle(cn)) for cn in cnames)]
-            strays = [cn for cn in cnames if cn.strip() and norm(cn) not in pcomps_all and not all(norm(b) in pcomps_all for b in split_bundle(cn))]
+            strays = [cn for cn in cnames if (cn or "").strip() and norm(cn) not in pcomps_all and not all(norm(b) in pcomps_all for b in split_bundle(cn))]
             rename = kind(m, d, x) != "store" and len(miss) == 1 and len(strays) == 1     # one parent flow lost, one stray: a rename
             if rename: renamed.add((x, dr, strays[0]))
             for pn in pnames:

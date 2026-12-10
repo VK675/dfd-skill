@@ -1190,6 +1190,11 @@ class ReviewFixes(unittest.TestCase):
         self.assertEqual([c for c, _ in bal], ["B03"], bal)
         self.assertIn("'Order'", bal[0][1]); self.assertIn("rename", bal[0][1])
 
+    def test_a_child_flow_with_no_name_does_not_stop_the_check(self):
+        m = dfd.load(os.path.join(FIX, "inherit_child.json"))
+        m["diagrams"][1]["flows"][3]["name"] = None                  # the child's 'Receipt' to the customer, unnamed
+        self.assertIn("B01", [i["code"] for i in dfd.check(m)])     # a missing parent flow is still reported
+
     def test_ambiguous_parent_flows_are_not_guessed(self):
         m = dfd.load(os.path.join(FIX, "inherit_child.json"))
         m["diagrams"][0]["flows"].append({"from": "CLI", "to": "0", "name": "Purchase", "protocol": "HTTPS", "auth": "session"})
