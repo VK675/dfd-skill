@@ -594,6 +594,15 @@ class Outputs(unittest.TestCase):
                 self.assertEqual(r.returncode, 0, r.stderr)
                 self.assertGreater(os.path.getsize(os.path.join(t, out)), 200)
 
+class VagueNames(unittest.TestCase):
+    def test_generic_process_names_are_flagged(self):
+        m = dfd.load(os.path.join(FIX, "eng_flat.json"))
+        m["diagrams"][0]["processes"]["9"] = "Handle data"
+        m["diagrams"][0]["processes"]["8"] = "Process"
+        hits = [i["message"] for i in dfd.check(m) if i["code"] == "N06"]
+        self.assertTrue(any("'Handle data'" in h for h in hits), hits)
+        self.assertTrue(any("'Process'" in h for h in hits), hits)
+
 class PrivacyWorksheet(unittest.TestCase):
     def test_linddun_rows_have_candidates(self):
         m = dfd.load(os.path.join(FIX, "eng_flat.json"))

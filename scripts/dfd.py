@@ -255,6 +255,9 @@ VERB_EN = {"register", "record", "create", "check", "verify", "validate", "calcu
 
 VAGUE = {"dados", "informacao", "informacoes", "info", "data", "information", "relatorio", "relatorios", "report", "reports",
          "estado", "status", "detalhes", "details", "registo", "registos", "record", "records", "данные", "информация"}
+VAGUE_PROCESS = {"process", "processar", "processing", "processamento", "handle", "handle data", "handling", "manage", "manage everything",
+                 "gerir tudo", "gerir", "tratar dados", "processar dados", "tratamento", "tratar", "manage data",
+                 "обработка", "обработать", "обработать данные", "управление", "работа с данными", "делать", "process data"}
 PHYSICAL = re.compile(r" (excel|spreadsheet|folha de calculo|e-?mail|whatsapp|telegram|sms|pdf|word|sql|mysql|postgres|google( sheets| forms| drive)?|"
                       r"onedrive|dropbox|ficheiro|file|papel|paper|printout|impresso|fax|telefone|phone call|api|json|csv|xml|"
                       r"таблица excel|эксель|почта|ватсап|файл|бумаг[аи]) ")
@@ -412,7 +415,8 @@ def check(m):
             if d["expands"] is not None and len(re.findall(r"\b(e|and|и|и затем|then|depois)\b", norm(nm))) >= 1 and \
                     len([w for w in norm(nm).split() if looks_like_verb(w, lang)]) >= 2:
                 add("info", "N11", W, f"process {disp_pid(p)} '{nm}' does several jobs: split it, or name the one result it produces")
-            if len(nm.strip()) <= 4 or norm(nm) in ("sistema", "system", "sistema de informacao", "sistema de informação", "система"):
+            if len(nm.strip()) <= 4 or norm(nm) in ("sistema", "system", "sistema de informacao", "sistema de informação", "система") \
+                    or norm(nm) in VAGUE_PROCESS:
                 add("info", "N06", W, f"process name '{nm}' says nothing: name what it does with the data "
                     + {"pt": "(ex.: 'Registar encomenda', 'Sistema de Gestão de Encomendas')", "ru": "(например: 'Оформить заказ')"}.get(lang, "(e.g. 'Register order', 'Order Handling System')"))
             if norm(nm) in names: add("warn", "N03", W, f"two processes share the name '{nm}'")
