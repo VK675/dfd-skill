@@ -39,7 +39,7 @@ Files (read only what the current step needs):
 | `references/engineer-mode.md` | engineer mode steps and the audit against an implementation |
 | `references/model-format.md` | writing the JSON model the scripts read |
 | `scripts/dfd.py` | `check`, `layout`, `drawio`, `mermaid`, `metrics`, `import`, `sync`, `orient` (mirror a page for reading direction, `--write`), `tables` (dictionary, CRUD, event list), `stride` (`--privacy` = LINDDUN), `lineage`, `stories`, `diff`, `grade` (stdlib Python 3.9+; `python3 scripts/dfd.py -h` lists them with their options) |
-| `scripts/preview.py` | render a .drawio to PNG so you can look at your own output |
+| `scripts/preview.py` | render each page of a .drawio to PNG so you can look at it: `-o DIR` writes `DIR/page1.png`, `DIR/page2.png` and so on (`.html` if no browser or draw.io CLI) |
 | `agents/dfd-critic.md`, `agents/dfd-stakeholder.md`, `agents/dfd-viewer.md` | fresh-eyes review; role-played interviewee; fresh reader of a rendered PNG |
 | `agents/dfd-skill-critic.md` | independent critic of this skill itself (black-box, adversarial, competitors); for maintainers |
 | `examples/biblioteca.*` | student example: 3 levels, Portuguese, Yourdon, with tables |
