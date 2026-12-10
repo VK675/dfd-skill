@@ -2587,7 +2587,7 @@ def report_misses(m, d, met, log=print):
 
 # ----------------------------------------------------------------- own methods: lineage, stories, diff
 
-INHERITED = ("data", "protocol", "auth", "encrypted")
+INHERITED = ("data", "protocol", "auth", "encrypted", "accepted_risk")
 E02_KEYS = ("data", "encrypted", "accepted_risk")        # what E02 reads on a flow: its class, its plaintext, its recorded risk
 
 def refines(m, child_name, parent_name):

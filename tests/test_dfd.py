@@ -346,8 +346,9 @@ class Engineer(unittest.TestCase):
 
     def test_plaintext_pii_across_boundary_is_an_error_unless_accepted(self):
         m = dfd.load(os.path.join(EX, "webshop.json"))
-        f = next(f for f in m["diagrams"][1]["flows"] if f["name"] == "Order confirmation")
-        f.pop("accepted_risk")
+        for d in m["diagrams"][:2]:                  # the recorded risk is inherited: the context flow it comes from loses it too
+            for f in d["flows"]:
+                if f["name"] == "Order confirmation": f.pop("accepted_risk", None)
         self.assertIn(("error", "E02"), codes(m))
 
     def test_ai_agent_taint_path_and_llm_candidates(self):
@@ -1212,6 +1213,14 @@ class ReviewFixes(unittest.TestCase):
         next(f for f in m["diagrams"][1]["flows"] if f["name"] == "Order")["encrypted"] = False    # its own plaintext annotation
         e02 = sorted((i["severity"], i["diagram"]) for i in dfd.check(m) if i["code"] == "E02")
         self.assertEqual(e02, sorted([("error", dfd.diagram_title(m, m["diagrams"][0])), ("error", dfd.diagram_title(m, m["diagrams"][1]))]))
+
+    def test_accepted_risk_is_inherited_and_noted_once(self):
+        m = dfd.load(os.path.join(FIX, "inherit_child.json"))
+        risk = "receipt has no card data; owner: shop owner, review 2027-06"
+        next(f for f in m["diagrams"][0]["flows"] if f["name"] == "Receipt")["accepted_risk"] = risk
+        self.assertEqual(next(f for f in dfd.flatten(m) if f["name"] == "Receipt")["accepted_risk"], risk)   # the child's copy
+        notes = [(i["severity"], i["diagram"]) for i in dfd.check(m) if i["code"] == "E02" and "'Receipt'" in i["message"]]
+        self.assertEqual(notes, [("info", dfd.diagram_title(m, m["diagrams"][0]))])
 
 class FourLevels(unittest.TestCase):
     """A fourth page: the decomposition of process 2.1 of the library example. Balanced, drawn and read back without loss."""
