@@ -769,5 +769,13 @@ class LabelDistance(unittest.TestCase):
         self.assertLessEqual(ctx["label_dist_max"], 26)     # was 39 px before the hugging side labels
 
 
+class EntitiesOutside(unittest.TestCase):
+    def test_arranged_entities_sit_on_the_outside_of_the_page(self):
+        m = dfd.load(os.path.join(EX, "biblioteca.json"))      # level 1: LEI used to land in the middle
+        m["diagrams"][1].pop("positions", None)
+        pos, _, _ = dfd.arrange(m, 1, None, iters=8000, seed=3)
+        self.assertEqual(dfd.entities_inside(m, 1, pos), [])
+
+
 if __name__ == "__main__":
     unittest.main()

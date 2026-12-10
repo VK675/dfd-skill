@@ -2085,6 +2085,7 @@ def orient(m, d, pos):
     return min((variant(fx, fy) for fx in (0, 1) for fy in (0, 1)), key=score)
 
 ARRANGE_GRID = (320, 210)
+ENTITY_INSIDE_COST = 300     # an entity strictly inside the used area (not on the outside of the page); ~3 crossings
 COPY_COST = 90      # a copy must save about one crossing or a long detour to be worth it (dfd-viewer test)   # cell size (px): room for flow labels between shapes
 
 def arrange(m, di, copies=None, cols=None, rows=None, iters=40000, seed=7):
@@ -2158,10 +2159,12 @@ def arrange(m, di, copies=None, cols=None, rows=None, iters=40000, seed=7):
         for p_, q_ in zip(porder, porder[1:]):                          # numbers in reading order (dfd-viewer test)
             (px_, py_), (qx_, qy_) = place[p_], place[q_]
             if (qy_, qx_) < (py_, px_) and (qx_ < px_ or qy_ < py_): total += 15
+        c0, c1 = min(c for c, _ in place.values()), max(c for c, _ in place.values())   # the used area, not the grid:
+        r0, r1 = min(r for _, r in place.values()), max(r for _, r in place.values())   # the grid has empty margins
         for x in nodes:                                               # entities on the outside (DFD convention)
             if x in ent_nodes:
                 c_, r_ = place[x]
-                if 0 < c_ < cols - 1 and 0 < r_ < rows - 1: total += 45
+                if c0 < c_ < c1 and r0 < r_ < r1: total += ENTITY_INSIDE_COST
         used_copies = {x for s_ in segs for x in s_}
         total += COPY_COST * sum(1 for x in nodes if "#" in x and x in used_copies)   # copies confuse readers
         return total
@@ -2209,6 +2212,17 @@ def arrange(m, di, copies=None, cols=None, rows=None, iters=40000, seed=7):
     crossings = round(best // 100)
     return orient(m, d, out), best, crossings
 
+def entities_inside(m, di, pos):
+    """Entities of an auto-arranged page that sit strictly inside the used grid area (arrange's cell rule)."""
+    GX, GY = ARRANGE_GRID
+    d = m["diagrams"][di]; cell = {}
+    for x, (px, py) in pos.items():
+        w, h = size(m, d, x)
+        cell[x] = (round((px + w / 2 - 40 - GX / 2) / GX), round((py + h / 2 - 90 - GY / 2) / GY))
+    cs = [c for c, _ in cell.values()]; rs = [r for _, r in cell.values()]
+    if not cs: return []
+    return [x for x, (c, r) in cell.items() if base(x) in m["entities"] and min(cs) < c < max(cs) and min(rs) < r < max(rs)]
+
 def _metrics_for(m, di, pos):
     """Real page metrics (exact ports, lanes, labels) for diagram di drawn with these positions."""
     import copy
@@ -2224,17 +2238,20 @@ def _metrics_for(m, di, pos):
     return d.get("_metrics")
 
 def layout_rank(met, pos):
-    """Lexicographic: crossings, lines through shapes, labels on shapes, label overlaps, copies used,
-    then labels on other lines and the longest flow (visual.md ranking)."""
+    """Lexicographic: zone intruders, entities inside the page, crossings, lines through shapes, labels on shapes,
+    label overlaps, copies used, then labels on other lines and the longest flow (visual.md ranking)."""
     if met is None: return (9e9,)
     copies = sum(1 for x in (pos or {}) if "#" in x)
-    return (met.get("zone_intruders", 0) + met.get("flows_through_zones", 0), met["crossings"], met["lines_through_shapes"], met["labels_on_shapes"], met["label_overlaps"],
+    return (met.get("zone_intruders", 0) + met.get("flows_through_zones", 0), met.get("entities_inside", 0),
+            met["crossings"], met["lines_through_shapes"], met["labels_on_shapes"], met["label_overlaps"],
             copies, met["labels_on_other_lines"] + met["longest_flow"] / 400)
 
 def _arrange_job(args):
     m, di, copies, iters, seed = args
     pos, _, _ = arrange(m, di, copies, iters=iters, seed=seed)
-    return copies, seed, pos, _metrics_for(m, di, pos)
+    met = _metrics_for(m, di, pos)
+    if met is not None: met["entities_inside"] = len(entities_inside(m, di, pos))
+    return copies, seed, pos, met
 
 def copy_candidates(m, di):
     """Copy options worth trying: none, then the busiest entities/stores (4+ flows) one and two at a time."""
@@ -2272,7 +2289,7 @@ def auto_layout(m, di, tries=4, iters=15000, workers=None, log=print, budget=150
                 best = (r, pos, met, f"arrange copies={copies or 'none'} seed={seed}")
             print(f"\r  {done}/{len(jobs)} layouts tried, best: {best[2]['crossings'] if best[2] else '?'} crossings, "
                   f"{time.time() - t0:.0f} s", end="", file=sys.stderr, flush=True)
-            if best[2] and best[0][:3] == (0, 0, 0) and done >= len(jobs) // 2:
+            if best[2] and best[0][:4] == (0, 0, 0, 0) and done >= len(jobs) // 2:
                 break                                                     # perfect enough: stop early
     except FTimeout:
         log(f"\n  time budget of {budget} s reached after {done}/{len(jobs)} layouts (--budget to change)")
