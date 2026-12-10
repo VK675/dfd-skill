@@ -2902,7 +2902,7 @@ def main():
             for k in ("flows_only_in_first", "flows_only_in_second"):
                 for x in r[k]: print(f"  {'only in model  ' if k.endswith('first') else 'only in drawing'}: {x[0]} -> {x[1]}  '{x[2]}'")
         if a.write:
-            with open(a.model, "w", encoding="utf-8") as f: json.dump(raw, f, ensure_ascii=False, indent=2)
+            save_model(a.model, raw, raw.get("lang", "en"))           # sync runs before the model is loaded: no m here
             print(f"positions written into {a.model}")
         else: print("(dry run: add --write to save)")
         return

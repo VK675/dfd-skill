@@ -1108,6 +1108,20 @@ class ReviewFixes(unittest.TestCase):
         self.assertEqual(dfd.report_misses(m, m["diagrams"][0], {"crossings": 0, "labels_on_shapes": 0}, log=lines.append), [])
         self.assertEqual(len(lines), 1)                       # a page that hits every target says nothing
 
+    def test_sync_write_keeps_the_previous_model_as_bak(self):
+        # sync --write over saved positions keeps the old file as <model>.bak, as layout --write does
+        m = dfd.load(os.path.join(EX, "webshop.json"))        # page 1 has saved positions
+        with open(os.path.join(EX, "webshop.json"), "rb") as f: old = f.read()
+        with tempfile.TemporaryDirectory() as td:
+            model_path = os.path.join(td, "model.json"); drawio_path = os.path.join(td, "model.drawio")
+            with open(model_path, "wb") as f: f.write(old)
+            with open(drawio_path, "w", encoding="utf-8") as f: f.write(dfd.to_drawio(m))
+            r = subprocess.run([sys.executable, "-B", os.path.join(ROOT, "scripts", "dfd.py"), "sync", model_path, drawio_path, "--write"],
+                               capture_output=True, text=True, timeout=300)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            with open(model_path + ".bak", "rb") as f: self.assertEqual(f.read(), old)
+            self.assertIn("model.json.bak", r.stdout)
+
 class FourLevels(unittest.TestCase):
     """A fourth page: the decomposition of process 2.1 of the library example. Balanced, drawn and read back without loss."""
     def model(self):
