@@ -1726,7 +1726,7 @@ def sync_positions(m_raw, path):
         out[di] = pos
     return out, notes
 
-def import_drawio(paths):
+def import_drawio(paths, notation=None):
     notes = []
     m = {"system": "", "lang": "pt", "levels": "context-is-0", "notation": "yourdon",
          "entities": {}, "stores": {}, "dictionary": {}, "diagrams": []}
@@ -1998,6 +1998,7 @@ def import_drawio(paths):
     else:
         m["levels"] = "neutral"                           # titles say what the page shows; no guessing
     if gane_votes > 0: m["notation"] = "gane-sarson"
+    if notation: m["notation"] = notation                 # the user's choice beats detection
     m.update({k: v for k, v in meta_found.items() if v})   # written by dfd.py: exact values beat detection
     return m, notes
 
@@ -2440,7 +2441,7 @@ def teach_weight(i):
     c = i["code"]
     return (TEACH_ORDER.index(c) if c in TEACH_ORDER else len(TEACH_ORDER), {"error": 0, "warn": 1, "info": 2}[i["severity"]])
 
-def grade(paths, rules=None, reference=None, top=3, lang=None):
+def grade(paths, rules=None, reference=None, top=3, lang=None, notation=None):
     """Teacher mode: check many submissions (.drawio or .json) with the same house rules.
     Returns (per-student reports, class summary) as Markdown strings, in lang (else the rules' report_lang,
     else the language detected in each file)."""
@@ -2455,7 +2456,7 @@ def grade(paths, rules=None, reference=None, top=3, lang=None):
         try:
             if pth.endswith(".json"): m = load(pth)
             else:
-                m, notes = import_drawio([pth])
+                m, notes = import_drawio([pth], notation)
                 for d in m["diagrams"]: d.pop("page", None)
             apply_rules(m, rules)
             iss = check(m)
@@ -2533,15 +2534,17 @@ def main():
     gr = sub.add_parser("grade"); gr.add_argument("files", nargs="+"); gr.add_argument("-o", "--out", required=True, help="output folder")
     gr.add_argument("--rules"); gr.add_argument("--reference", help="the teacher's own model (JSON), compared by names")
     gr.add_argument("--lang", choices=["pt", "en", "ru"], help="language of the reports (default: rules report_lang, else each file's)")
+    gr.add_argument("--notation", choices=["yourdon", "gane-sarson"], help="force the notation when hand-drawn shapes are ambiguous")
     im = sub.add_parser("import"); im.add_argument("files", nargs="+"); im.add_argument("-o", "--out")
     im.add_argument("--check", action="store_true")
     im.add_argument("--lang", choices=["pt", "en", "ru", "es", "fr", "de", "it"], help="override the detected label language")
     im.add_argument("--levels", choices=["context-is-0", "context-then-0", "neutral"], help="override the detected level naming")
+    im.add_argument("--notation", choices=["yourdon", "gane-sarson"], help="override the detected notation")
     for sp in (c, g, mm, tb, sr, mt, li, im, lo, ar, so, orp):
         sp.add_argument("--rules", help="house rules of the course/team (JSON), see references/house-rules.md")
     a = ap.parse_args()
     if a.cmd == "import":
-        m, notes = import_drawio(a.files)
+        m, notes = import_drawio(a.files, a.notation)
         if a.lang: m["lang"] = a.lang
         if a.levels: m["levels"] = a.levels
         apply_rules(m, a.rules)
@@ -2569,7 +2572,7 @@ def main():
         return
     if a.cmd == "grade":
         import os
-        per, summ = grade(a.files, a.rules, a.reference, lang=a.lang)
+        per, summ = grade(a.files, a.rules, a.reference, lang=a.lang, notation=a.notation)
         os.makedirs(a.out, exist_ok=True)
         for n_, txt in per.items():
             with open(os.path.join(a.out, n_ + ".md"), "w", encoding="utf-8") as f: f.write(txt)

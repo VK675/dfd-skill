@@ -603,6 +603,17 @@ class MediumNames(unittest.TestCase):
         self.assertTrue(_d.is_medium("Send e-mail"))
         self.assertTrue(_d.is_medium("Отправить по электронной почте"))
 
+class NotationOverride(unittest.TestCase):
+    def test_notation_flag_beats_detection(self):
+        xml = ('<mxfile><diagram name="p"><mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>'
+               '<mxCell id="a" value="Cliente" style="rounded=0;" vertex="1" parent="1"><mxGeometry x="0" y="0" width="100" height="50" as="geometry"/></mxCell>'
+               '</root></mxGraphModel></diagram></mxfile>')
+        with tempfile.TemporaryDirectory() as t:
+            p = os.path.join(t, "n.drawio")
+            with open(p, "w", encoding="utf-8") as f: f.write(xml)
+            m, _ = dfd.import_drawio([p], "gane-sarson")
+        self.assertEqual(m["notation"], "gane-sarson")
+
 class StoryOrder(unittest.TestCase):
     def test_write_then_reply_is_not_a_break(self):
         m = {"lang": "en", "entities": {"C": "Customer"}, "stores": {"S": "Orders"}, "dictionary": {},
