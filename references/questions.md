@@ -25,6 +25,15 @@ Wikipedia: a DFD is "a graphical modeling method created by analysts often based
 - Students / fictional companies: the user role-plays the client. When they say "I don't know", offer 2–3 realistic options labelled as examples; record the choice under **Assumptions**. Propose the context diagram early and refine it.
 - Engineers: start from what exists (architecture diagram, repo, API spec, IaC) and ask only to confirm and to fill business meaning (classification, trust).
 
+## Interview method (details behind SKILL.md, Elicit)
+
+- **Artefacts first.** Ask for the real thing (receipt, form, message, spreadsheet, report). Each one is an output or a store with its fields (`approaches.md` §9).
+- **Event list.** One row per event: event | external or temporal | trigger data | response (= a level-1 process) | outputs | stores. Each response becomes a level-1 process; group them if there are more than about 9.
+- **Time-triggered events** (daily list, reminder 2 days before, monthly report): no "Clock" entity in Yourdon or Gane–Sarson. The process reads the stores it needs; the trigger is written in the event list (`dfd.py check` notes such processes as T01 so you remember to).
+- **Business rules** (max 20 per class, cancel up to 2 h before, 3 no-shows → block) are not flows. They go into the minispec of the process that applies them; the DFD only shows the data the rule needs (bookings, class capacity) and the outcome (refusal notice).
+- **Draft early**, unless the job is coach mode (graded work): then the student drafts and you ask. Beginners correct a draft faster than they answer a long questionnaire.
+- **Practice:** the user can interview a simulated employee. Spawn the `dfd-stakeholder` agent with the case brief, only if the user wants that.
+
 ## Question bank (ordered)
 
 ### A. Scope → context diagram
