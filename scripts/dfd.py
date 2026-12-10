@@ -2799,7 +2799,9 @@ def main():
     if a.cmd == "sync":
         raw = json.load(open(a.model, encoding="utf-8"))
         pos, notes = sync_positions(raw, a.drawio)
-        for di, p_ in pos.items(): raw["diagrams"][di]["positions"] = p_
+        for di, p_ in pos.items():
+            if raw["diagrams"][di].get("expands") is None: continue     # the context page never keeps saved positions
+            raw["diagrams"][di]["positions"] = p_
         for n_ in notes: print("note: " + n_)
         print(f"positions read for {len(pos)} page(s)")
         mi, _ = import_drawio([a.drawio])

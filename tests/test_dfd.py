@@ -895,6 +895,19 @@ class ReviewFixes(unittest.TestCase):
         for name in ("Token JWT", "PostgreSQL de encomendas", "Cache Redis", "Tópico Kafka"):
             self.assertTrue(dfd.PHYSICAL.search(" " + dfd.norm(name) + " "), name)
         self.assertFalse(dfd.PHYSICAL.search(" " + dfd.norm("Encomendas do dia") + " "))
+    def test_sync_never_saves_positions_on_the_context_page(self):
+        m = dfd.load(os.path.join(EX, "webshop.json"))
+        d = m["diagrams"][0]
+        d.pop("positions", None)
+        with tempfile.TemporaryDirectory() as td:
+            model_path = os.path.join(td, "m.json"); drawio_path = os.path.join(td, "m.drawio")
+            with open(model_path, "w", encoding="utf-8") as f: json.dump(m, f, ensure_ascii=False)
+            with open(drawio_path, "w", encoding="utf-8") as f: f.write(dfd.to_drawio(m))
+            r = subprocess.run([sys.executable, "-B", os.path.join(ROOT, "scripts", "dfd.py"), "sync", model_path, drawio_path, "--write"],
+                               capture_output=True, text=True, timeout=300)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            back = json.load(open(model_path, encoding="utf-8"))
+        self.assertNotIn("positions", back["diagrams"][0])          # the context page stays automatic
 
 class EvalCases(unittest.TestCase):
     """evals/<case>/ follows the layout of skill-creator's references/schemas.md. This checks the files only; the
