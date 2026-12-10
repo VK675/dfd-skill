@@ -3,7 +3,7 @@
 `questions.md` interviews the *organisation* (what data flows where). This file is about the *person in front of you*: what they need, what they already have, which conventions they will be judged by, and how much help they want. Wrong answers here waste the whole session: a perfect DFD in the wrong notation, a drawn diagram a student had to draw alone, a threat model nobody can update.
 
 ## How to ask
-- One message, at most 4 questions, each with a default in brackets so "ok" is a valid answer.
+- One message, 3 to 5 questions (as in `questions.md`), each with a default in brackets so "ok" is a valid answer.
 - Read before asking: the brief, the course template, an existing diagram, the repo. Never ask what those answer.
 - Ask the rest **when it becomes relevant** (marked *later*), not up front.
 - Headless / cannot ask: choose the default, write it under **Assumptions**, continue.
