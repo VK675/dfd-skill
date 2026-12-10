@@ -2,6 +2,8 @@
 
 `scripts/dfd.py check` prints `[CODE] diagram: message`. Severity: **error** = breaks a DFD rule; **warn** = probably wrong; **info** = look at it. Below: what each code means, why, and how to explain it to a beginner. Section H lists what only a human can check.
 
+`check --strict` also exits 1 on warnings (default: errors only); notes never change the exit code.
+
 ## Structure (S)
 | Code | Meaning |
 |---|---|

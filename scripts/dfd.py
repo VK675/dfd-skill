@@ -2738,6 +2738,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     c = sub.add_parser("check"); c.add_argument("model"); c.add_argument("--json", action="store_true")
+    c.add_argument("--strict", action="store_true", help="exit 1 on warnings too (default: errors only)")
     g = sub.add_parser("drawio"); g.add_argument("model"); g.add_argument("-o", "--out", required=True)
     mm = sub.add_parser("mermaid"); mm.add_argument("model"); mm.add_argument("-o", "--out")
     tb = sub.add_parser("tables"); tb.add_argument("model"); tb.add_argument("-o", "--out")
@@ -2878,7 +2879,8 @@ def main():
         iss = check(m)
         if a.json: print(json.dumps(iss, ensure_ascii=False, indent=2))
         else: print_report(m, iss)
-        sys.exit(1 if any(i["severity"] == "error" for i in iss) else 0)
+        failing = ("error", "warn") if a.strict else ("error",)
+        sys.exit(1 if any(i["severity"] in failing for i in iss) else 0)
     if a.cmd == "drawio":
         with open(a.out, "w", encoding="utf-8") as f: f.write(to_drawio(m))
         print(f"wrote {a.out} ({len(m['diagrams'])} pages)")

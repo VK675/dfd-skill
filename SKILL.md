@@ -17,6 +17,7 @@ Find the row that matches the request. Commands run from this skill's folder.
 | A concept explained ("what is a context diagram?") | Learn mode: `references/theory.md`; no script needed |
 | A DFD for an assignment or a real system | Step 0, then Elicit, then Build (coach mode if it is graded work) |
 | A diagram from a finished model | `python3 scripts/dfd.py check model.json`, then `layout model.json --write`, then `drawio model.json -o name.drawio` |
+| A model that must pass in a script or a build | `python3 scripts/dfd.py check model.json --strict` (exit 1 on warnings too; notes never fail) |
 | A .drawio file to check | `python3 scripts/dfd.py import file.drawio --check -o model.json` (Review) |
 | A class of student files | `python3 scripts/dfd.py grade *.drawio -o reports/ --rules course.json` |
 | A diagram moved by hand in draw.io | `python3 scripts/dfd.py sync model.json edited.drawio --write` |

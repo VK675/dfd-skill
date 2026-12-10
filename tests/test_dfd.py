@@ -956,6 +956,18 @@ class ReviewFixes(unittest.TestCase):
             self.assertIn("3–9", text, lang)
             self.assertNotIn("7±2", text, lang)
 
+    def test_check_strict_fails_on_warnings_too(self):
+        fix = os.path.join(HERE, "fixtures", "mutations")
+        def exit_code(name, *flags):
+            r = subprocess.run([sys.executable, "-B", os.path.join(ROOT, "scripts", "dfd.py"), "check", os.path.join(fix, name), *flags],
+                               capture_output=True, text=True, timeout=300)
+            return r.returncode
+        self.assertEqual(exit_code("05_black_hole.json"), 1)                       # an error
+        self.assertEqual(exit_code("05_black_hole.json", "--strict"), 1)
+        self.assertEqual(exit_code("28_unused_entity.json"), 0)                    # a warning alone: default exit stays 0
+        self.assertEqual(exit_code("28_unused_entity.json", "--strict"), 1)
+        self.assertEqual(exit_code("11_process_noun_inventory.json", "--strict"), 0)   # notes never fail
+
 class FourLevels(unittest.TestCase):
     """A fourth page: the decomposition of process 2.1 of the library example. Balanced, drawn and read back without loss."""
     def model(self):
