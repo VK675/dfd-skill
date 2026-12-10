@@ -1782,6 +1782,13 @@ def import_drawio(paths):
                 verts[cid] = ("process", v)
                 notes.append(f"{pname}: rounded box '{re.sub(chr(10), ' ', v)}' touches a data store, so it was read as a process "
                              "without a number (an entity never touches a store): number it (1.0, 2.0...)")
+            elif k == "entity" and "rounded=1" in (cells[cid].get("style") or "") and not PID.match(v):
+                # a rounded box with no number between processes, or between two entities, is a process too
+                kinds_ = [verts.get(o, ("",))[0] for o in nb.get(cid, ()) if o in verts]
+                if kinds_.count("process") >= 2 or kinds_.count("entity") >= 2:
+                    verts[cid] = ("process", v)
+                    notes.append(f"{pname}: rounded box '{re.sub(chr(10), ' ', v)}' sits between processes or entities, so it was read as a "
+                                 "process without a number: number it (1.0, 2.0...), or draw entities as plain boxes")
         d = {"expands": None, "processes": {}, "flows": [], "page": pname}
         if not re.match(r"(?i)^(page|p[aá]gina)-?\s*\d+$", pname.split(":")[-1]): d["title"] = pname.split(":")[-1]
         idmap = {}
