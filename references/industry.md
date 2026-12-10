@@ -28,7 +28,7 @@ Raw research with source tags ([V] read, [S] summary only, [U] unverified): `res
 | Flow annotations | `Order (JSON, HTTPS, OAuth token)`; mark unauthenticated or plaintext flows |
 | Data classification | tag flows/stores: Public / Internal / Confidential / PII / Card data / Secret |
 | Stores | encryption at rest, backups, retention; "who can read" (not verified) |
-| Metadata | last-update date and approver (PCI guidance); owner and version (not verified) |
+| Metadata | owner and version (not verified); add a date and an approver if your organisation's process asks for them |
 | Assets | highlight what an attacker wants |
 
 What it drops: strict numbering and deep levelling (EMC, OWASP). Data dictionaries and balancing formalities are not mentioned by any source read; that is absence only (not verified). Custom icons (cloud provider symbols) are fine if a legend maps them to DFD element types.
