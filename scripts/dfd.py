@@ -1776,12 +1776,30 @@ def to_mermaid(m):
 
 # ----------------------------------------------------------------- draw.io import
 
+def not_utf8(path):
+    """True when the file is not UTF-8 text (saved as Latin-1 or Windows-1252): its bytes do not decode as UTF-8,
+    or its XML declaration names another encoding. draw.io files usually have no declaration, so the bytes decide."""
+    try:
+        with open(path, "rb") as f: raw = f.read()
+    except OSError:
+        return False
+    body = raw[3:] if raw.startswith(b"\xef\xbb\xbf") else raw
+    decl = re.match(rb"\s*<\?xml[^>]*?encoding=[\"']([\w.-]+)", body)
+    if decl and decl.group(1).decode("ascii").lower() not in ("utf-8", "utf8"): return True
+    try:
+        body.decode("utf-8")
+    except UnicodeDecodeError:
+        return True
+    return False
+
 def read_pages(path):
     try:
         tree = ET.parse(path)
     except FileNotFoundError:
         raise SystemExit(f"no such file: {path}")
     except (ET.ParseError, OSError) as e:
+        if isinstance(e, ET.ParseError) and not_utf8(path):
+            raise SystemExit(msg("read.utf8", "en", path=path, e=e))         # no language is known before the file is read: English
         raise SystemExit(f"{path}: not a readable draw.io file ({e})")
     root = tree.getroot()
     if root.tag == "mxGraphModel":

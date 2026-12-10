@@ -1071,6 +1071,19 @@ class ReviewFixes(unittest.TestCase):
         self.assertEqual(m["boundaries"], [{"name": "Backend", "members": ["2.1"]}])      # still read as a zone, as before
         self.assertTrue(any("Backend" in n and "remove it if it only groups" in n for n in notes), notes)
 
+    def test_drawio_not_saved_as_utf8_is_told_to_be_saved_as_utf8(self):
+        src = dfd.load(os.path.join(EX, "biblioteca.json"))
+        cases = {"latin1": dfd.to_drawio(src).encode("latin-1"),           # Portuguese accents, saved as Latin-1
+                 "declared": b'<?xml version="1.0" encoding="ISO-8859-1"?>\n<mxfile><diagram name="x"></mxfile>',
+                 "broken": b"<mxfile><diagram name='x'><mxGraphModel>"}   # valid UTF-8, only truncated: no encoding advice
+        for name, raw in cases.items():
+            with self.subTest(name), tempfile.TemporaryDirectory() as td:
+                p = os.path.join(td, "x.drawio")
+                with open(p, "wb") as f: f.write(raw)
+                with self.assertRaises(SystemExit) as cm:
+                    dfd.import_drawio([p])
+                self.assertEqual("save the file as UTF-8" in str(cm.exception), name != "broken", str(cm.exception))
+
 class FourLevels(unittest.TestCase):
     """A fourth page: the decomposition of process 2.1 of the library example. Balanced, drawn and read back without loss."""
     def model(self):
