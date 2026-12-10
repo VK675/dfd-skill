@@ -119,6 +119,20 @@ class DrawioRoundTrip(unittest.TestCase):
         joined = " ".join(notes)
         self.assertIn("loose text box", joined); self.assertIn("not connected", joined); self.assertIn("Produção", joined)
 
+class ContextLabels(unittest.TestCase):
+    """The context page is laid out by the skill (no saved positions): every arrow is straight and every label sits
+    on its own arrow, so no label can read as another flow's (see references/visual.md)."""
+    def test_context_is_straight_and_labels_are_attached(self):
+        m = base_model(); d = m["diagrams"][0]
+        d.pop("positions", None)
+        dfd.to_drawio(m)                                           # fills d["_metrics"]
+        mt = d["_metrics"]
+        self.assertEqual(mt["labels_detached"], 0)
+        self.assertEqual(mt["labels_on_other_lines"], 0)
+        self.assertEqual(mt["label_overlaps"], 0)
+        self.assertEqual(mt["crossings"], 0)
+        self.assertEqual(mt["lines_through_shapes"], 0)
+
 class ManualLayout(unittest.TestCase):
     def test_positions_copies_and_label_at(self):
         m = base_model()
@@ -130,7 +144,7 @@ class ManualLayout(unittest.TestCase):
         xml = dfd.to_drawio(m).split("<diagram ")[3]
         self.assertIn('x="40" y="400"', xml)                      # the copy is placed where asked
         self.assertIn("Leitor *", xml)                            # and marked
-        self.assertIn('x="-0.50" relative="1"', xml)              # label moved along its arrow
+        self.assertIn("labels_detached", d["_metrics"])             # a saved label_at is only a preference
         flows = dfd.pin_copies(m, d)
         to_22 = next(f for f in flows if f["to"] == "2.2" and f["name"] == "Cota do livro")
         self.assertEqual(to_22["from"], "LEI#1")                  # nearest copy wins
@@ -762,12 +776,15 @@ class ProcessZero(unittest.TestCase):
         self.assertNotIn("B02", [c for _, c in codes(m)])
 
 class LabelDistance(unittest.TestCase):
-    def test_metrics_report_label_distance_and_context_labels_hug_their_arrows(self):
+    def test_context_labels_touch_their_own_arrow_and_no_other_arrow_is_as_close(self):
+        # the gap is measured from the label box (not its centre): a wide label beside a vertical arrow touches it
         m = dfd.load(os.path.join(EX, "webshop.json"))
         dfd.to_drawio(m)
         ctx = m["diagrams"][0]["_metrics"]
-        self.assertIn("label_dist_max", ctx)
-        self.assertLessEqual(ctx["label_dist_max"], 26)     # was 39 px before the hugging side labels
+        self.assertIn("label_gap_max", ctx)
+        self.assertLessEqual(ctx["label_gap_max"], dfd.ATTACH_GAP)
+        self.assertEqual(ctx["labels_detached"], 0)
+        self.assertEqual(ctx["label_overlaps"], 0)
 
 
 class EntitiesOutside(unittest.TestCase):

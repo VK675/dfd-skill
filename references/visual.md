@@ -23,8 +23,9 @@ Evidence-ranked rules for layout and style. Raw research: `research/05-perceptio
 | Reading direction | `orient` picks the mirror image where 1.0 starts top-left and process→process flows go right/down | look at the PNG |
 | Trust zones | arrange penalises any element inside a zone it does not belong to | `zone_intruders` = 0 |
 | Copies instead of long lines | `layout` tries them automatically (`arrange --copies CLI=2,D2=2` by hand): each flow uses the nearest copy; copies marked `*`; at most 2–3 per element (evidence mixed: Henry 2008 [S]) | compare `metrics` with and without copies |
-| Parallel flows | straight lanes 24 px apart with exact border points (`exitPerimeter=0`); no kinks | zoom the PNG |
-| Labels | candidate positions along / beside the flow, scored against shapes, other labels and other lines; nearest-flow test so a label is never read as another flow's | `label_overlaps`, `labels_on_shapes` = 0; `labels_on_other_lines` low |
+| Context page (one system, entities around it) | `layout` lays it out itself (no saved positions): entities on the left and right (horizontal arrows) or on top and bottom (vertical arrows), one lane per flow, spaced by `ctx_pitch` (26 px, or the tallest label of the entity + 8 px); the system a circle just big enough | `labels_detached` 0, `crossings` 0; slanted arrows: none |
+| Parallel flows | straight lanes, up to 32 px apart, with exact border points (`exitPerimeter=0`); no kinks | zoom the PNG |
+| Labels | **on their own arrow** (the white label background cuts the line): the only placement that a reader can attach to one flow on a diagonal. Beside an arrow only when no clear spot on the arrow exists (a diagonal is penalised for it); beside a vertical arrow the box touches it along one side. The gap from the label **box** to its own arrow is at most 6 px, and no other arrow is as close (`labels_detached`). The engine searches t along the arrow (grid of 0.1) and keeps 3 px clear of other arrows; a saved `label_at` is a preference, not an order | `labels_detached` = 0, `label_gap_max` ≤ 6, `labels_on_other_lines` = 0, `label_overlaps` = 0, `labels_on_shapes` = 0 |
 | Same type = same shape, size, fill | fixed style table | — |
 | Survives B/W print | shape carries the type (circle / box / open box); fills are pale, outlines dark | grayscale render |
 | Legend, title, footer | every page: title top-left, key (only the symbols used, plus `*` if copies), system · page · version line (C4, Azure [V]) | — |
@@ -48,3 +49,12 @@ Evidence-ranked rules for layout and style. Raw research: `research/05-perceptio
 ## Open questions to test with real readers
 
 (research/05) Do copies help classmates trace a flow faster? Is grayscale enough, or do pale fills help? Is mid-flow or near-source the best label position?
+
+## Why labels looked detached (2026-12-10, the Gerente bundle on the context page)
+
+Two causes, both on the context page:
+
+1. **Lanes too narrow for two-line labels.** A flow label has two lines when the flow carries tags (`name` and `[protocol · auth]`), so it is 36 px high. At 26 px lanes the next arrow runs through the box: "on the arrow" was impossible, so the label went beside it, its centre 21 px from its own arrow. `ctx_pitch` now spaces the lanes by the tallest label + 8 px.
+2. **The metric measured the centre.** A wide label beside a diagonal arrow touches it at one corner, so its centre is `w/2 · sin(angle)` away (about 35 px for 150 px at 45°). A wide label beside a vertical arrow touches it along one side, yet its centre is 78 px away. The metric now measures the gap from the label box and asks whether another arrow is as close (`ATTACH_GAP` = 6 px; `label_gap_max` and `labels_detached`). Tests: `tests/test_dfd.py` (`ContextLabels`, `LabelDistance`).
+
+Still open (measured 2026-12-10 on the examples, pages with saved positions, so the layout engine does not run on them): `examples/biblioteca.json` page 1 has 2 detached labels and 2 labels on other lines; `examples/webshop.json` page 1 has 2 detached labels. These are the diagonal bundles of the lower levels: a straight-preference term in `arrange` is the next step, since labels alone cannot fix a dense diagonal bundle. Also not measured yet: a label may cross a trust-zone outline on the context page (webshop: "Payment request" touches the "Shop backend" boundary).

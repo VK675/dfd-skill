@@ -732,6 +732,9 @@ def print_report(m, issues):
 # ----------------------------------------------------------------- geometry of lower-level pages (ports + labels)
 
 LABEL_FONT = 12
+CTX_LANE = 26          # context page: least distance between parallel arrows (a one-line label, 19 px box, fits between them)
+CTX_LANE_GAP = 8       # context page: clear space between a label box and the next parallel arrow (lane = tallest label + this)
+ATTACH_GAP = 6         # a label box this close to its own arrow is attached; another arrow nearer than own + this is a rival
 LABEL_HUG = 0.35        # side labels may overlap their own arrow by this share of the label height (centre ~9 px from arrow, not ~21-28)
 
 def label_size(text):
@@ -762,6 +765,16 @@ def _dist_seg(pt, p, q):
     L2 = dx * dx + dy * dy or 1
     t = max(0, min(1, ((pt[0] - p[0]) * dx + (pt[1] - p[1]) * dy) / L2))
     return math.hypot(pt[0] - p[0] - t * dx, pt[1] - p[1] - t * dy)
+
+def _dist_box_seg(box, p, q):
+    """Gap between a box (x1, y1, x2, y2) and segment p-q: 0 when they touch. For disjoint convex shapes the closest
+    pair always has a vertex of one of them, so checking the box corners and the segment ends is exact."""
+    if _seg_box(p, q, box): return 0.0
+    x1, y1, x2, y2 = box
+    d = min(_dist_seg(c, p, q) for c in ((x1, y1), (x2, y1), (x2, y2), (x1, y2)))
+    for pt in (p, q):
+        d = min(d, math.hypot(max(x1 - pt[0], 0, pt[0] - x2), max(y1 - pt[1], 0, pt[1] - y2)))
+    return d
 
 def context_ports(m, d, pos, edges, round_):
     """Context page: give every flow its own slot on the system's outline, ordered by the angle of its entity,
@@ -810,15 +823,31 @@ def context_ports(m, d, pos, edges, round_):
         horiz = abs(dx) * oh >= abs(dy) * ow                # the face turned to the system
         pts = {id(e): outline(theta[id(e)]) for e in fl}
         order = sorted(fl, key=lambda e: pts[id(e)][1] if horiz else pts[id(e)][0])
+        pitch = max(CTX_LANE, max(e["size"][1] for e in fl) + CTX_LANE_GAP)   # room for the tallest label on its own arrow
         for k, e in enumerate(order):
-            frac = (k + 1) / (len(fl) + 1)
+            lane = (k - (len(fl) - 1) / 2) * pitch             # one lane per flow, centred on the face
             if horiz:
                 fx = ox + ow if dx > 0 else ox
-                fy = oy + oh * (0.15 + 0.7 * frac)
+                fy = ocy + lane
             else:
                 fy = oy + oh if dy > 0 else oy
-                fx = ox + ow * (0.15 + 0.7 * frac)
+                fx = ocx + lane
             q = pts[id(e)]
+            # straight flows: when the entity is level with the system, end the flow on the system at the same
+            # height (or x), so the line is horizontal (vertical) instead of a slant to the radial slot
+            X_, Y_, W_, H_ = pos[sysid]; cx_, cy_ = X_ + W_ / 2, Y_ + H_ / 2
+            def ext_x(dy):                                  # half-width of the system at height offset dy
+                if abs(dy) >= H_ / 2: return None
+                return W_ / 2 * math.sqrt(1 - (dy / (H_ / 2)) ** 2) if round_(sysid) else W_ / 2
+            def ext_y(dx):
+                if abs(dx) >= W_ / 2: return None
+                return H_ / 2 * math.sqrt(1 - (dx / (W_ / 2)) ** 2) if round_(sysid) else H_ / 2
+            if horiz:
+                ex = ext_x(fy - cy_)
+                if ex is not None: q = (cx_ - (1 if dx > 0 else -1) * ex, fy)
+            else:
+                ey = ext_y(fx - cx_)
+                if ey is not None: q = (fx, cy_ - (1 if dy > 0 else -1) * ey)
             e["p0"], e["p1"] = ((fx, fy), q) if e["a"] == o else (q, (fx, fy))
             L = math.hypot(e["p1"][0] - e["p0"][0], e["p1"][1] - e["p0"][1]) or 1
             e["u"] = ((e["p1"][0] - e["p0"][0]) / L, (e["p1"][1] - e["p0"][1]) / L)
@@ -875,20 +904,24 @@ def page_geometry(m, d, pos, flows):
         w, h = e["size"]
         ux, uy = e["u"]
         nx, ny = -uy, ux
-        ext = (w / 2) * abs(nx) + (h / 2) * abs(ny) + 3
+        straight = max(abs(ux), abs(uy)) > 0.985             # horizontal or vertical arrow
+        ext = (w / 2) * abs(nx) + (h / 2) * abs(ny) + 3      # centre distance that just clears the arrow
         out = []
-        if e["flow"].get("label_at") is not None:
-            ts = [float(e["flow"]["label_at"])]
-        else:
-            ts = [0, -0.15, 0.15, -0.3, 0.3, -0.5, 0.5]
+        ts = [round(-0.8 + 0.1 * i, 2) for i in range(17)]   # fine grid along the arrow; the cost prefers the middle
+        pref = e["flow"].get("label_at")                     # a saved position is a preference, not an order
+        if pref is not None and float(pref) not in ts: ts.append(float(pref))
         for t in ts:
             cx_, cy_ = x0 + (x1 - x0) * (t + 1) / 2, y0 + (y1 - y0) * (t + 1) / 2
-            hug = ext - 3 - LABEL_HUG * h                   # box edge slightly over its own arrow, centre nearer to it
-            for side, (ox, oy) in (("on", (0, 0)), ("left", (nx * ext, ny * ext)), ("right", (-nx * ext, -ny * ext)),
-                                   ("hug-left", (nx * hug, ny * hug)), ("hug-right", (-nx * hug, -ny * hug))):
+            # 'on': the label sits on its own arrow (white background cuts the line): the only placement that is
+            # unambiguous on a diagonal. 'beside': only for straight arrows, where the text stays parallel to them.
+            sides = [("on", (0, 0))]
+            # beside: a fallback when no clear spot on the arrow exists. On a diagonal it is worse (the text centre
+            # sits w/2 * sin(angle) from the arrow), so the cost below makes it lose to any clear 'on' spot.
+            sides += [("beside", (nx * ext, ny * ext)), ("beside", (-nx * ext, -ny * ext))]
+            for side, (ox, oy) in sides:
                 c = (cx_ + ox, cy_ + oy)
-                out.append({"t": t, "off": (ox, oy), "box": (c[0] - w / 2, c[1] - h / 2, c[0] + w / 2, c[1] + h / 2),
-                            "c": c, "side": side})
+                out.append({"t": t, "off": (round(ox), round(oy)), "box": (c[0] - w / 2, c[1] - h / 2, c[0] + w / 2, c[1] + h / 2),
+                            "c": c, "side": side, "straight": straight, "pref": pref is not None and float(pref) == t})
         return out
     def cost(e, cand, placed):
         box = cand["box"]
@@ -897,13 +930,15 @@ def page_geometry(m, d, pos, flows):
             c += shape_overlap(box, x) * 6
         for o in placed:
             if o is not e and "lab" in o: c += _box_overlap(box, o["lab"]["box"]) * 4
+        clear = (box[0] - 3, box[1] - 3, box[2] + 3, box[3] + 3)   # keep 3 px from every other arrow
         for o in edges:
             if o is e: continue
-            if _seg_box(o["p0"], o["p1"], box): c += 260
-        own = _dist_seg(cand["c"], e["p0"], e["p1"])
-        nearest_other = min((_dist_seg(cand["c"], o["p0"], o["p1"]) for o in edges if o is not e), default=1e9)
-        if nearest_other < own: c += 300                       # label would read as another flow's
-        c += abs(cand["t"]) * 18 + {"on": 0, "hug-left": 4, "hug-right": 4}.get(cand["side"], 6)
+            if _seg_box(o["p0"], o["p1"], clear): c += 260
+        own = _dist_box_seg(box, e["p0"], e["p1"])             # gap between the label box and its own arrow
+        nearest_other = min((_dist_box_seg(box, o["p0"], o["p1"]) for o in edges if o is not e), default=1e9)
+        if nearest_other < own + ATTACH_GAP: c += 300          # another arrow as close: the reader could not tell whose label it is
+        c += abs(cand["t"]) * 18 + {"on": 0, "beside": 6 if cand.get("straight") else 30}[cand["side"]]
+        if cand.get("pref"): c -= 40                           # the saved position wins a tie, never a collision
         return c
     for e in edges: e["cands"] = candidates(e)
     for e in edges: e["_shape_overlap"] = shape_overlap
@@ -937,11 +972,16 @@ def page_metrics(edges, pos):
     lengths = [math.hypot(e["p1"][0] - e["p0"][0], e["p1"][1] - e["p0"][1]) for e in edges]
     mean = sum(lengths) / len(lengths) if lengths else 0
     cv = (sum((l - mean) ** 2 for l in lengths) / len(lengths)) ** 0.5 / mean if mean else 0
-    # label distance: from the centre of each label to its own arrow (0 = the label sits on the arrow)
-    dists = [_dist_seg(e["lab"]["c"], e["p0"], e["p1"]) for e in edges]
+    # attachment: the gap between each label box and its own arrow (0 = the box sits on the arrow); a label is
+    # detached when that gap is large, or when another arrow is as close (the reader cannot tell whose label it is)
+    gaps = [_dist_box_seg(e["lab"]["box"], e["p0"], e["p1"]) for e in edges]
+    detached = sum(1 for i, e in enumerate(edges) if gaps[i] > ATTACH_GAP or
+                   any(_dist_box_seg(e["lab"]["box"], o["p0"], o["p1"]) < gaps[i] + ATTACH_GAP for o in edges if o is not e))
+    dists = [_dist_seg(e["lab"]["c"], e["p0"], e["p1"]) for e in edges]     # label centre to its arrow (informative only)
     return {"flows": len(edges), "crossings": crossings, "min_crossing_angle": min(angles) if angles else None,
             "lines_through_shapes": through, "label_overlaps": lab_lab, "labels_on_shapes": lab_shape,
-            "labels_on_other_lines": lab_line, "length_cv": round(cv, 2), "longest_flow": round(max(lengths or [0])),
+            "labels_on_other_lines": lab_line, "labels_detached": detached, "label_gap_max": round(max(gaps), 1) if gaps else 0,
+            "length_cv": round(cv, 2), "longest_flow": round(max(lengths or [0])),
             "label_dist_mean": round(sum(dists) / len(dists), 1) if dists else 0,
             "label_dist_max": round(max(dists), 1) if dists else 0}
 
@@ -1054,12 +1094,70 @@ def size(m, d, x):  # noqa
     if k == "offpage": return (160, 50)
     return (140, 70)
 
+CTX_GAP = 24            # space between two entities on the same side of the context circle
+CTX_RUN = 120           # room for a top or bottom entity's arrows (their labels sit beside them)
+CTX_W = 140             # width of an entity box on the context page
+CTX_SIDE_GAP = 300      # room between a side column and the circle, for the labels of straight arrows
+
+def ctx_pitch(flows, e):
+    """Distance between two parallel arrows of entity e on the context page: CTX_LANE, or the tallest label of its
+    flows plus CTX_LANE_GAP. Labels are two lines when a flow has tags ('name' and '[protocol · auth]'), and a label
+    on its own arrow must not reach the next arrow."""
+    hs = [label_size(flow_text(f))[1] for f in flows if e in (f["from"], f["to"])]
+    return max(CTX_LANE, max(hs, default=0) + CTX_LANE_GAP)
+
+def context_layout(m, d, flows, used, sysid):
+    """Context page without saved positions. The system is a circle in the middle. Entities with more than two
+    arrows go left and right: their arrows are horizontal, one lane each, ctx_pitch apart. Entities with two arrows
+    or fewer go top and bottom: their arrows are vertical. Busiest first, and the arrows are balanced between the
+    two sides. d["sides"] can fix a side: {"MBW": "top", "ENT": "bottom"}. The circle is just big enough for the
+    busier side."""
+    SIDES = ("left", "right", "top", "bottom")
+    cnt = {e: sum(1 for f in flows if e in (f["from"], f["to"])) for e in used}
+    hint = {e: v for e, v in d.get("sides", {}).items() if v in SIDES and e in used}
+    ents = sorted(used, key=lambda e: (-cnt[e], e))
+    def hgt(e): return max(70, ctx_pitch(flows, e) * cnt[e] + 20)
+    def zone(e): return zone_of(m, e) if m.get("boundaries") else ""
+    def gap(a, b): return CTX_GAP + (40 if zone(a) != zone(b) else 0)     # room for boundary boxes
+    side = dict(hint)
+    load = [sum(cnt[e] for e in side if side[e] == "left"), sum(cnt[e] for e in side if side[e] == "right")]
+    for e in ents:                                                       # busiest first, lighter side
+        if e not in side and cnt[e] > 2:
+            i = 0 if load[0] <= load[1] else 1
+            side[e] = ("left", "right")[i]; load[i] += cnt[e]
+    n_top = sum(1 for e in side if side[e] == "top"); n_bot = sum(1 for e in side if side[e] == "bottom")
+    for e in ents:                                                       # the small ones: top, then bottom
+        if e not in side:
+            if n_top <= n_bot: side[e] = "top"; n_top += 1
+            else: side[e] = "bottom"; n_bot += 1
+    lefts = [e for e in ents if side[e] == "left"]; rights = [e for e in ents if side[e] == "right"]
+    tops = [e for e in ents if side[e] == "top"]; bots = [e for e in ents if side[e] == "bottom"]
+    def total(col):
+        return sum(hgt(e) for e in col) + sum(gap(col[k - 1], col[k]) for k in range(1, len(col)))
+    R = max(90, max(total(lefts), total(rights)) / 2 + 16)
+    top_h = max((hgt(e) for e in tops), default=0)
+    cy = 60 + top_h + (CTX_RUN if tops else 0) + R
+    cx = 60 + CTX_W + CTX_SIDE_GAP + R
+    pos = {sysid: (cx - R, cy - R, 2 * R, 2 * R)}
+    for col, x in ((lefts, 60), (rights, cx + R + CTX_SIDE_GAP)):
+        cursor = cy - total(col) / 2
+        for k, e in enumerate(col):
+            if k: cursor += gap(col[k - 1], e)
+            h = hgt(e); pos[e] = (x, cursor, CTX_W, h); cursor += h
+    for group, top in ((tops, True), (bots, False)):
+        for k, e in enumerate(group):
+            h = hgt(e); x = cx - CTX_W / 2 + (k - (len(group) - 1) / 2) * (CTX_W + 60)
+            pos[e] = (x, (cy - R - CTX_RUN - h) if top else (cy + R + CTX_RUN), CTX_W, h)
+    return pos
+
 def layout(m, d, flows):
     """Return {id: (x, y, w, h)}. A diagram's "positions" ({id: [x, y]}, top-left) win over the automatic layout."""
     if d.get("positions"):
         pos = {}
-        for x, (px, py) in d["positions"].items():
-            w, h = size(m, d, x); pos[x] = (px, py, w, h)
+        for x, v in d["positions"].items():               # [x, y] or [x, y, w, h] (the context page stores its own sizes)
+            px, py = v[0], v[1]
+            w, h = (v[2], v[3]) if len(v) == 4 else size(m, d, x)
+            pos[x] = (px, py, w, h)
         missing = {f[k] for f in flows for k in ("from", "to")} - set(pos)
         if missing: raise SystemExit(f"positions: no position for {', '.join(sorted(missing))} on '{diagram_title(m, d)}'")
         return pos
@@ -1069,29 +1167,8 @@ def layout(m, d, flows):
         for x in (f["from"], f["to"]):
             if x not in used and x not in d["processes"]: used.append(x)
     pos = {}
-    if d["expands"] is None and len(procs) == 1:          # context: entities in two columns, busiest first
-        cnt = {e: sum(1 for f in flows if e in (f["from"], f["to"])) for e in used}
-        groups = {}
-        for e in sorted(used, key=lambda e: -cnt[e]):
-            groups.setdefault((zone_of(m, e) or "") if m.get("boundaries") else e, []).append(e)
-        cols = [[], []]; load = [0, 0]
-        for g in sorted(groups.values(), key=lambda g: -sum(cnt[e] for e in g)):   # a zone stays in one column
-            i = 0 if load[0] <= load[1] else 1
-            cols[i] += g; load[i] += sum(max(cnt[e], 2) for e in g) + (1 if m.get("boundaries") else 0)
-        H = max(load) * 46 + 120
-        cx = 560
-        pos[procs[0]] = (cx - 90, 80 + H / 2 - 90, 180, 180)
-        for i, col in enumerate(cols):
-            y = 80 + (H - sum(max(cnt[e], 2) * 46 for e in col)) / 2
-            prev = None
-            for e in col:
-                if prev is not None and zone_of(m, e) != zone_of(m, prev): y += 60     # room for boundary boxes
-                prev = e
-                h = max(70, cnt[e] * 40)
-                span = max(cnt[e], 2) * 46
-                pos[e] = ((60 if i == 0 else cx + 380), y + (span - h) / 2, 160, h)
-                y += span
-        return pos
+    if d["expands"] is None and len(procs) == 1:          # context: the system in the middle, entities around it
+        return context_layout(m, d, flows, used, procs[0])
     # first guess: processes on a grid, entities on the sides, stores below, other processes on top
     cols = 1 if len(procs) <= 2 else 2 if len(procs) <= 6 else 3
     P = {}
@@ -2680,7 +2757,7 @@ def main():
             if "_metrics" in d:
                 print(diagram_title(m, d)); print("  " + json.dumps(d["_metrics"], ensure_ascii=False))
         print("Targets: zone_intruders 0, crossings 0 (else angle near 90), lines_through_shapes 0, label_overlaps 0, labels_on_shapes 0, "
-              "labels_on_other_lines as low as possible. See references/visual.md")
+              "labels_on_other_lines 0, labels_detached 0 (a label must sit on its own arrow). See references/visual.md")
         return
     if a.cmd in ("orient", "arrange", "layout") and a.diagram is not None and not 0 <= a.diagram < len(m["diagrams"]):
         raise SystemExit(f"--diagram {a.diagram}: the model has diagrams 0..{len(m['diagrams']) - 1} (index in \"diagrams\")")
