@@ -97,7 +97,7 @@
 | review | run the checks, report where/why/how-to-fix | redraw it |
 | draft | build the model and diagrams, list assumptions, ask them to correct | hide assumptions |
 
-Move down the ladder only when the user asks. If a graded-work user asks for a draft, say once that it is their graded work, then do what they decide (SKILL.md, Coach mode).
+Move down the ladder only when the user asks. If a graded-work user asks for a draft, say once that it is their graded work and that you will not write the graded diagram; help at coach level instead (SKILL.md, Coach mode). If they say the work is not graded, ask U1 and U2 again and follow their answer.
 
 ## Why these questions (evidence)
 - Level naming and notation differ between textbooks (DeMarco/Yourdon vs many Portuguese/Brazilian courses, Lucidchart) and are a common source of lost marks: `theory.md`.
