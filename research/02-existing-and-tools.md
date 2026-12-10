@@ -111,7 +111,7 @@ drawio -x -f svg --optimize-svg -o out.svg in.drawio
 Other flags (jgraph skill): `-t` transparent PNG, `--width/--height`, `--disable-gpu` when "GPU process isn't usable" (VMs/CI), `--layout`. `electron.js` also implements a page range option (`pageRange`). On headless Linux the Electron app typically needs a display (xvfb) or `--disable-gpu` - from the troubleshooting row of the jgraph skill; xvfb itself not verified. On this machine, `drawio` is not installed (Arch: install from AUR/flatpak; not checked) so the skill must degrade gracefully: deliver `.drawio` + Mermaid and tell the user how to export.
 
 ### 3.6 Minimal verified-looking `.drawio` (circle process, entity, open data store, two labelled arrows)
-Style strings are the verbatim ones from `Sidebar-DFD.js` (3.2); the file passes `xmllint --noout`, validates against the official XSD (`xmllint --schema mxfile-1.0.xsd`: "validates"), and a script confirmed unique ids, existing parents/sources/targets and an `mxGeometry` on each edge. **Not opened in draw.io** (not installed). Saved as `/home/Sunless/Projects/dfd-skill/research/minimal-dfd.drawio`.
+Style strings are the verbatim ones from `Sidebar-DFD.js` (3.2); the file passes `xmllint --noout`, validates against the official XSD (`xmllint --schema mxfile-1.0.xsd`: "validates"), and a script confirmed unique ids, existing parents/sources/targets and an `mxGeometry` on each edge. **Not opened in draw.io** (not installed). Saved as `research/minimal-dfd.drawio`.
 
 ```xml
 <mxfile host="app.diagrams.net" compressed="false">
