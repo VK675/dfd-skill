@@ -786,6 +786,18 @@ class LabelDistance(unittest.TestCase):
         self.assertEqual(ctx["labels_detached"], 0)
         self.assertEqual(ctx["label_overlaps"], 0)
 
+class ZoneOutlines(unittest.TestCase):
+    def test_a_label_box_touches_an_outline_only_when_a_side_is_crossed(self):
+        rect = (0, 0, 100, 100)
+        self.assertTrue(dfd._box_on_outline((90, 40, 120, 60), rect))      # crosses the right side
+        self.assertFalse(dfd._box_on_outline((20, 20, 60, 60), rect))      # inside, no side touched
+        self.assertFalse(dfd._box_on_outline((200, 200, 220, 220), rect))  # outside
+
+    def test_context_labels_do_not_sit_on_a_trust_zone_outline(self):
+        m = dfd.load(os.path.join(EX, "webshop.json"))
+        dfd.to_drawio(m)
+        self.assertEqual(m["diagrams"][0]["_metrics"]["labels_on_zone_lines"], 0)
+
 
 class EntitiesOutside(unittest.TestCase):
     def test_arranged_entities_sit_on_the_outside_of_the_page(self):

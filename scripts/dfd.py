@@ -852,10 +852,28 @@ def context_ports(m, d, pos, edges, round_):
             L = math.hypot(e["p1"][0] - e["p0"][0], e["p1"][1] - e["p0"][1]) or 1
             e["u"] = ((e["p1"][0] - e["p0"][0]) / L, (e["p1"][1] - e["p0"][1]) / L)
 
+def zone_outlines(m, pos):
+    """The drawn outline of every trust zone that has elements on the page: (name, (x1, y1, x2, y2))."""
+    out = []
+    for bd in m.get("boundaries", []):
+        boxes = [pos[x] for x in pos if zone_of(m, x) == bd.get("name")]
+        if not boxes: continue
+        x1 = min(b[0] for b in boxes) - 30; y1 = min(b[1] for b in boxes) - 40
+        x2 = max(b[0] + b[2] for b in boxes) + 30; y2 = max(b[1] + b[3] for b in boxes) + 25
+        out.append((bd.get("name"), (x1, y1, x2, y2)))
+    return out
+
+def _box_on_outline(box, rect):
+    """Does a label box touch the outline of a zone rectangle (the dashed line), whether or not it is inside?"""
+    x1, y1, x2, y2 = rect
+    edges = (((x1, y1), (x2, y1)), ((x2, y1), (x2, y2)), ((x2, y2), (x1, y2)), ((x1, y2), (x1, y1)))
+    return any(_seg_box(p, q, box) for p, q in edges)
+
 def page_geometry(m, d, pos, flows):
     """Exact port points for every flow (parallel flows as straight lanes) and a label position chosen so that
     labels do not cover shapes, other labels or other flows. Returns one dict per flow."""
     def round_(x): return kind(m, d, base(x)) == "process" and m.get("notation", "yourdon") != "gane-sarson"
+    zrects = [r for _, r in zone_outlines(m, pos)]
     groups = {}
     for f in flows:
         if f["from"] in pos and f["to"] in pos:
@@ -930,6 +948,7 @@ def page_geometry(m, d, pos, flows):
             c += shape_overlap(box, x) * 6
         for o in placed:
             if o is not e and "lab" in o: c += _box_overlap(box, o["lab"]["box"]) * 4
+        c += 150 * sum(1 for r in zrects if _box_on_outline(box, r))   # a label never sits on a trust-zone outline
         clear = (box[0] - 3, box[1] - 3, box[2] + 3, box[3] + 3)   # keep 3 px from every other arrow
         for o in edges:
             if o is e: continue
@@ -1319,13 +1338,10 @@ def to_drawio(m):
                  f'<mxCell id="t" value="{xesc(title, {chr(34): "&quot;"})}" style="{TITLE}" vertex="1" parent="1">'
                  f'<mxGeometry x="40" y="20" width="600" height="30" as="geometry"/></mxCell>']
         def cid(x): return "n_" + re.sub(r"\W", "_", x)
-        intruders = 0; zone_rects = []
+        intruders = 0; zone_rects = zone_outlines(m, pos)
         for bi, bd in enumerate(m.get("boundaries", [])):
-            boxes = [pos[x] for x in pos if zone_of(m, x) == bd.get("name")]
-            if not boxes: continue
-            x1 = min(b[0] for b in boxes) - 30; y1 = min(b[1] for b in boxes) - 40
-            x2 = max(b[0] + b[2] for b in boxes) + 30; y2 = max(b[1] + b[3] for b in boxes) + 25
-            zone_rects.append((bd.get("name"), (x1, y1, x2, y2)))
+            if bd.get("name") not in dict(zone_rects): continue
+            x1, y1, x2, y2 = dict(zone_rects)[bd.get("name")]
             intruders += sum(1 for y, (qx, qy, qw, qh) in pos.items() if zone_of(m, y) != bd.get("name")
                              and qx < x2 and qx + qw > x1 and qy < y2 and qy + qh > y1)
             cells.append(f'<mxCell id="tb{bi}" value="{xesc(bd.get("name", "trust boundary"))}" style="{BOUNDARY}dfdZone=1;" vertex="1" parent="1">'
@@ -1365,6 +1381,8 @@ def to_drawio(m):
                     if zn in (zone_of(m, e["a"]), zone_of(m, e["b"])): return False
                     return _seg_box(e["p0"], e["p1"], r)
                 d["_metrics"]["flows_through_zones"] = sum(1 for e in geo for zn, r in zone_rects if _through(e, zn, r))
+                d["_metrics"]["labels_on_zone_lines"] = sum(1 for e in geo for zn, r in zone_rects
+                                                            if _box_on_outline(e["lab"]["box"], r))
             for ei, e in enumerate(geo, 1):
                 f = e["flow"]; a, b = e["a"], e["b"]
                 (x0, y0), (x1, y1) = e["p0"], e["p1"]
@@ -2292,7 +2310,8 @@ def layout_rank(met, pos):
     copies = sum(1 for x in (pos or {}) if "#" in x)
     return (met.get("zone_intruders", 0) + met.get("flows_through_zones", 0), met.get("entities_inside", 0),
             met["crossings"], met["lines_through_shapes"], met["labels_on_shapes"], met["label_overlaps"],
-            copies, met["labels_on_other_lines"], met.get("labels_detached", 0), met["longest_flow"] / 400)
+            copies, met["labels_on_other_lines"], met.get("labels_on_zone_lines", 0), met.get("labels_detached", 0),
+            met["longest_flow"] / 400)
 
 def _arrange_job(args):
     m, di, copies, iters, seed = args
