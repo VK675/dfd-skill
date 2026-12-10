@@ -58,8 +58,8 @@ Ask these four (`references/intake.md` U1–U4; the AI-use question U13 is part 
 2. **Help level (U2).** teach / coach / review / draft. Default: coach for graded work, draft otherwise. Stay on that rung until the user moves (the help ladder in intake.md).
 3. **Material (U3).** Brief, interview notes, teacher template or rubric, an old diagram, code? Read them before asking anything else.
 4. **Conventions (U4).** Language of labels; what "level 0" means; notation.
-   - `context-is-0`: **Nível 0 / Level 0 = the context diagram**, Level 1 = first decomposition (Lucidchart, Visual Paradigm, Miro and many courses).
-   - `context-then-0`: Context diagram, then **Level 0 / Diagram 0** = first decomposition (DeMarco, Yourdon and many textbooks).
+   - `context-is-0`: **Nível 0 / Level 0 = the context diagram**, Level 1 = first decomposition (Lucidchart and Miro, Portuguese pages).
+   - `context-then-0`: Context diagram, then **Level 0 / Diagram 0** = first decomposition (DeMarco and Yourdon, from textbook knowledge, not re-checked online).
    - Notation: Yourdon–DeMarco (circle; store = two parallel lines) or Gane–Sarson (rounded rectangle with id strip; store = open box with D1).
    No template and no answer: do **not** guess from the language. Use `"levels": "neutral"` (the default): pages are titled by content ("Context diagram", "Diagram 0 – first decomposition", "Decomposition of process 2.0") in the model's language; note it under Assumptions. Course rules that differ from the textbook go in a house-rules file (`references/house-rules.md`).
 
