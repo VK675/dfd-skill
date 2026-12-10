@@ -1004,6 +1004,16 @@ class ReviewFixes(unittest.TestCase):
         self.assertEqual(exit_code("28_unused_entity.json", "--strict"), 1)
         self.assertEqual(exit_code("11_process_noun_inventory.json", "--strict"), 0)   # notes never fail
 
+    def test_strict_help_says_which_findings_fail(self):
+        env = dict(os.environ, COLUMNS="400")                               # argparse wraps help text at the terminal width
+        def help_of(cmd):
+            r = subprocess.run([sys.executable, "-B", os.path.join(ROOT, "scripts", "dfd.py"), cmd, "-h"],
+                               capture_output=True, text=True, env=env, timeout=300)
+            return r.stdout
+        self.assertIn("exit 1 on errors and warnings", help_of("check"))
+        for cmd in ("drawio", "mermaid"):
+            self.assertIn("warnings never fail this", help_of(cmd))
+
 class FourLevels(unittest.TestCase):
     """A fourth page: the decomposition of process 2.1 of the library example. Balanced, drawn and read back without loss."""
     def model(self):
