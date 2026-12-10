@@ -1151,6 +1151,15 @@ class ReviewFixes(unittest.TestCase):
         found = [(i["severity"], i["diagram"], i["code"]) for i in dfd.check(m)]
         self.assertIn(("error", dfd.diagram_title(m, m["diagrams"][0]), "E02"), found)
 
+    def test_accepted_risk_on_a_context_flow_prints_a_note_naming_the_owner(self):
+        m = dfd.load(os.path.join(FIX, "inherit_child.json"))
+        receipt = next(f for f in m["diagrams"][0]["flows"] if f["name"] == "Receipt")
+        receipt["accepted_risk"] = "receipt has no card data; owner: shop owner, review 2027-06"
+        notes = [i for i in dfd.check(m) if i["code"] == "E02" and i["diagram"] == dfd.diagram_title(m, m["diagrams"][0])
+                 and "'Receipt'" in i["message"]]
+        self.assertEqual([i["severity"] for i in notes], ["info"])
+        self.assertIn("owner: shop owner, review 2027-06", notes[0]["message"])
+
     def test_child_flow_inherits_protocol_auth_encryption_and_class(self):
         m = dfd.load(os.path.join(FIX, "inherit_child.json"))       # the child 'Order' sets none of its annotations
         child = next(f for f in dfd.flatten(m) if f["name"] == "Order" and f["to"] == "1")

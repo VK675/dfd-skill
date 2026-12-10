@@ -504,6 +504,8 @@ def check(m):
         def e02(f, W, nm):      # classified data in plaintext across a boundary; flatten() leaves out the context page's flows
             if crosses(m, f) and f.get("encrypted") is False and f.get("data"):
                 add("info" if f.get("accepted_risk") else "error", "E02.accepted" if f.get("accepted_risk") else "E02", W, nm=nm, data=f['data'], risk=f.get("accepted_risk"))
+            elif f.get("accepted_risk"):                  # a recorded decision: say who took it, wherever the flow is
+                add("info", "E02.risk", W, nm=nm, risk=f["accepted_risk"])
         seen_e = set()
         for f in flatten(m):
             key = (f["from"], f["to"], norm(f.get("name", "")))
