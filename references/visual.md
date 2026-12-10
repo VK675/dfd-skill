@@ -19,7 +19,7 @@ Evidence-ranked rules for layout and style. Raw research: `research/05-perceptio
 | 0 crossings; if any, near 90° | `dfd.py arrange` (simulated annealing on a grid; acute crossings cost more) | `metrics` → `crossings`, `min_crossing_angle` |
 | No flow passes through a shape | arrange penalty | `lines_through_shapes` = 0 |
 | Short flows, few very long ones | arrange: length + extra cost past 2.2 grid cells | `longest_flow`, `length_cv` |
-| Rows and columns | grid placement (320×210 px cells) | positions on the grid |
+| Rows and columns | grid placement (320×210 px cells; a page with label stacks also gets a 520×360 grid, a candidate the search ranks against the others) | positions on the grid |
 | Reading direction | `orient` picks the mirror image where 1.0 starts top-left and process→process flows go right/down | look at the PNG |
 | Trust zones | arrange penalises any element inside a zone it does not belong to | `zone_intruders` = 0 |
 | Copies instead of long lines | `layout` tries them automatically (`arrange --copies CLI=2,D2=2` by hand): each flow uses the nearest copy; copies marked `*`; at most 2–3 per element (evidence mixed: Henry 2008 [S]) | compare `metrics` with and without copies |
