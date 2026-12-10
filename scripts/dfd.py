@@ -310,6 +310,8 @@ def looks_like_verb(name, lang):
     w = words[0]
     if w in NOUN_START: return False
     if lang == "en":
+        if len(words) > 1 and w in VERB_EN and w not in VERB_NOUN and w not in NOUN_EN:
+            return True                                                        # "Approve loan application": a verb first, an object last
         if len(words) > 1 and words[-1] in NOUN_PHRASE_END: return False      # "Order management", "Route planner"
         if len(words) > 1 and re.search(r"(ing|tion|sion)$", words[-1]) and (w not in VERB_EN or w in VERB_NOUN):
             return False                                                       # "Route planning", "Fee calculation", "Record keeping"

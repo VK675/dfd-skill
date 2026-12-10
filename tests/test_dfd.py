@@ -944,6 +944,12 @@ class ReviewFixes(unittest.TestCase):
         self.assertIn(("error", "S12"), [(i["severity"], i["code"]) for i in dfd.check(m)])
         self.assertIn("CRUD", dfd.to_tables(m))             # the matrix still renders; the bad letter is left out
 
+    def test_english_name_that_starts_with_a_verb_is_a_verb_phrase(self):
+        for name in ("Approve loan application", "Update customer database", "Check application", "Validate payment system", "Submit tax application"):
+            self.assertTrue(dfd.looks_like_verb(name, "en"), name)
+        for name in ("Order management", "Route planner", "Fee calculation"):
+            self.assertFalse(dfd.looks_like_verb(name, "en"), name)
+
 class FourLevels(unittest.TestCase):
     """A fourth page: the decomposition of process 2.1 of the library example. Balanced, drawn and read back without loss."""
     def model(self):
