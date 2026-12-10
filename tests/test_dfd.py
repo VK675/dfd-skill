@@ -1135,6 +1135,17 @@ class ReviewFixes(unittest.TestCase):
         self.assertGreaterEqual(gy, 300)                 # six stacked labels of 42 px, plus the two 100 px shapes
         self.assertEqual(dfd.label_grid(one, one["diagrams"][0]), dfd.ARRANGE_GRID)
 
+    def test_the_same_search_keeps_the_same_layout(self):
+        # auto_layout ranks its results in job order and stops on a job count, so two runs of one search agree
+        m = {"lang": "en", "notation": "gane-sarson", "entities": {}, "stores": {},
+             "diagrams": [{"expands": "0", "processes": {"1": "Check order", "2": "Ship order"},
+                           "flows": [{"from": "1", "to": "2", "name": f"Dados {k}", "protocol": "HTTPS", "auth": "token de sessão"}
+                                     for k in range(6)]}]}
+        first = dfd.auto_layout(m, 0, tries=2, iters=3000, log=lambda *_: None, budget=600)
+        second = dfd.auto_layout(m, 0, tries=2, iters=3000, log=lambda *_: None, budget=600)
+        self.assertEqual(first[0], second[0])                       # the same positions
+        self.assertEqual(first[1], second[1])                       # and the same metrics
+
 class FourLevels(unittest.TestCase):
     """A fourth page: the decomposition of process 2.1 of the library example. Balanced, drawn and read back without loss."""
     def model(self):

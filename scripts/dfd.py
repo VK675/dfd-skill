@@ -2511,10 +2511,11 @@ def _baseline_metrics(m, di):
 
 def auto_layout(m, di, tries=4, iters=15000, workers=None, log=print, budget=150):
     """Multi-start arrange (seeds x copy options) in parallel, each result judged by the real page metrics.
-    The plain automatic layout is a candidate too. Stops after `budget` seconds with the best found so far.
+    The plain automatic layout is a candidate too. Results are ranked in job order, so the same input gives the same
+    layout on every run; the early stop counts jobs, and `budget` seconds is only a safety limit.
     Returns (positions or None, metrics)."""
     import os, time
-    from concurrent.futures import ProcessPoolExecutor, as_completed, TimeoutError as FTimeout
+    from concurrent.futures import ProcessPoolExecutor, TimeoutError as FTimeout
     opts = copy_candidates(m, di)
     opts = opts[:1] + opts[1:][::-1]                     # no copies, then the richest copy sets first: dense pages need them
     grids = [ARRANGE_GRID]
@@ -2526,11 +2527,12 @@ def auto_layout(m, di, tries=4, iters=15000, workers=None, log=print, budget=150
     t0, done = time.time(), 0
     ex = ProcessPoolExecutor(max_workers=workers or max(1, (os.cpu_count() or 2) - 1))
     futs = [ex.submit(_arrange_job, j) for j in jobs]
+    deadline = t0 + budget                              # a safety limit only; nothing else in the search reads the clock
     try:
-        for fu in as_completed(futs, timeout=budget):
-            copies, seed, pos, met, grid = fu.result(); done += 1
+        for fu in futs:                                 # job order, never completion order: the same input gives the same layout
+            copies, seed, pos, met, grid = fu.result(timeout=max(0.0, deadline - time.time())); done += 1
             r = layout_rank(met, pos)
-            if r < best[0]:
+            if r < best[0]:                             # strictly better only, so the first job in order wins a tie
                 best = (r, pos, met, f"arrange copies={copies or 'none'} seed={seed} grid={grid[0]}x{grid[1]}")
             print(f"\r  {done}/{len(jobs)} layouts tried, best: {best[2]['crossings'] if best[2] else '?'} crossings, "
                   f"{time.time() - t0:.0f} s", end="", file=sys.stderr, flush=True)
