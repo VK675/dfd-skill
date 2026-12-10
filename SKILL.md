@@ -20,6 +20,7 @@ Files (read only what the current step needs):
 | `references/visual.md` | readability rules and the layout workflow (`layout`, `metrics`, `dfd-viewer`) |
 | `references/approaches.md` | the skill's own methods: field ledger (G01), `lineage`, `stories`, round-trip `diff`, layout search, help ladder, boundary tests |
 | `references/industry.md` | engineer mode: threat modeling, trust boundaries, compliance, keeping DFDs alive |
+| `references/engineer-mode.md` | engineer mode steps and the audit against an implementation (moved out of this file) |
 | `references/model-format.md` | writing the JSON model the scripts read |
 | `scripts/dfd.py` | `check`, `layout`, `drawio`, `mermaid`, `metrics`, `import`, `sync`, `orient` (mirror a page for reading direction, `--write`), `tables` (dictionary, CRUD, event list), `stride` (`--privacy` = LINDDUN), `lineage`, `stories`, `diff`, `grade` (stdlib Python 3.9+; `python3 scripts/dfd.py -h` lists them) |
 | `scripts/preview.py` | render a .drawio to PNG so you can look at your own output |
@@ -95,14 +96,10 @@ Use `references/questions.md`. Order: boundary → entities → events (includin
 - Optional fresh eyes: the `dfd-critic` agent, for a final review before submission or a design review. It starts cold and costs tokens: say why before spawning it.
 
 ### Audit against an implementation (code, a website, an API)
-When a system already exists, compare its real boundary with the context diagram:
-1. Per external role, list what the person or system **enters** (forms, uploads, API requests, webhooks) and what it **receives** (pages, receipts, labels, SMS/e-mail, exports, reports). Read the data layer and the screens, not every file.
-2. Table: role | data in | data out | on the diagram? (yes / hidden inside a bundled label / missing). Then the reverse list: flows the diagram shows that the code does not do.
-3. For each mismatch decide with the user which side is wrong: the diagram (it forgot real data) or the implementation (it misses a need from the interviews).
-4. Coach mode: boundary flows only. Do not derive internal processes or stores from the code for the student, that would hand them their level 1.
+Read `references/engineer-mode.md` (section Audit): per external role, compare what the system really takes in and sends out with the context diagram; coach mode: boundary flows only.
 
 ### Engineer mode (real systems)
-Read `references/industry.md`. Usually one or two levels, scoped to one feature or service. Add on demand: trust boundaries, flow annotations (data type, protocol, authentication, encryption), data classification (PII, card data, secrets), STRIDE per element / per boundary-crossing flow ending in work items, compliance maps (PCI DSS 1.2.4 account-data flows, GDPR Article 30 records). In the model: `boundaries` (named zones with member ids; processes inherit their parent's zone) and per-flow `data`, `protocol`, `auth`, `encrypted` (see `references/model-format.md`). For component diagrams without levels set `"profile": "threat-model"` (free ids like `api`, no numbering or context rules; `rules/threat-model.json`). The .drawio shows dashed zones and red boundary-crossing flows. `check` adds E01 (crossing flow with no protocol/auth), E02 (classified data in plaintext across a boundary, unless `"accepted_risk"` names an owner) and E03 (a child flow lost its parent's data class). `python3 scripts/dfd.py stride model.json -o threats.md` gives the worksheet: every leaf element and every leaf crossing flow, zone, data class (stores inherit the classes written into them), STRIDE letters and **candidate threats** derived from the annotations, to confirm or drop; `--privacy` gives LINDDUN instead, `--all-flows` adds flows inside one zone. AI systems: mark elements in `"ai"` (llm / agent / retrieval); the sheet adds OWASP LLM Top 10 candidates and taint paths, and `check` E04 warns when untrusted content can drive an agent that changes data (`examples/support_agent.json`). Keep the diagram in the repo (Mermaid or the JSON model), with owner and date, and refresh it when a new service, data path, boundary or third party appears.
+Read `references/engineer-mode.md` before doing this: trust boundaries, classification, STRIDE / LINDDUN / OWASP LLM sheets, `check` E01–E04, and the `stride` command.
 
 ## Coach mode (assignments, learning)
 
