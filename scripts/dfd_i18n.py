@@ -77,8 +77,19 @@ def ru_count(n, one, few, many):
     return many
 
 def counts_text(lang, key, e, w, n):
-    """The summary line with the right word forms (Russian has three)."""
+    """The summary line with the right word forms: Russian has three, English and Portuguese a singular for 1."""
     U = ui(lang)
+    if lang == "en":
+        tpl = (U[key].replace("{e} errors", "{e} " + ("error" if e == 1 else "errors"))
+               .replace("{w} warnings", "{w} " + ("warning" if w == 1 else "warnings"))
+               .replace("{n} notes", "{n} " + ("note" if n == 1 else "notes"))
+               .replace("{n} drawing notes", "{n} " + ("drawing note" if n == 1 else "drawing notes")))
+        return tpl.format(e=e, w=w, n=n)
+    if lang == "pt":
+        tpl = (U[key].replace("{e} erros", "{e} " + ("erro" if e == 1 else "erros"))
+               .replace("{w} avisos", "{w} " + ("aviso" if w == 1 else "avisos"))
+               .replace("{n} notas", "{n} " + ("nota" if n == 1 else "notas")))
+        return tpl.format(e=e, w=w, n=n)
     if lang != "ru":
         return U[key].format(e=e, w=w, n=n)
     forms = {"total": ("ошибка", "ошибки", "ошибок"), "warn": ("предупреждение", "предупреждения", "предупреждений"),

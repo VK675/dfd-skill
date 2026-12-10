@@ -1238,6 +1238,10 @@ class ReviewFixes(unittest.TestCase):
         inherited = next(f for f in dfd.flatten(back) if f["name"] == "Order" and f["_d"]["expands"] == "0")
         self.assertEqual((inherited["protocol"], inherited["encrypted"], inherited["data"]), ("HTTP", False, "PII"))
 
+    def test_summary_line_uses_the_singular_for_one(self):
+        self.assertTrue(dfd.counts_text("en", "total", 1, 2, 1).startswith("1 error, 2 warnings, 1 note"))
+        self.assertTrue(dfd.counts_text("pt", "total", 11, 1, 2).startswith("11 erros, 1 aviso, 2 notas"))
+
 class FourLevels(unittest.TestCase):
     """A fourth page: the decomposition of process 2.1 of the library example. Balanced, drawn and read back without loss."""
     def model(self):
