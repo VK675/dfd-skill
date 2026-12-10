@@ -1766,7 +1766,9 @@ def import_drawio(paths):
         for cid, (k, v) in list(verts.items()):
             st = cells[cid].get("style") or ""
             if k == "zone" or ("dashed=1" in st and "fillColor=none" in st and k == "entity"
-                                and any(inside(o, cid) for o in verts if o != cid)):
+                                and any(inside(o, cid) for o in verts if o != cid)) \
+                    or ("swimlane" in st and k == "process" and not PID.match(v)          # unnumbered swimlane around shapes = a zone
+                        and any(inside(o, cid) for o in verts if o != cid)):
                 zones[cid] = re.sub(r"\s+", " ", v).strip() or f"Zone {len(zones) + 1}"
                 del verts[cid]
         # a rounded box with no number that touches a store is an (unnumbered) process, not an entity

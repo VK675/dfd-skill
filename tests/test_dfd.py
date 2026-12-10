@@ -503,6 +503,20 @@ class Robustness(unittest.TestCase):
         self.assertTrue(any("Оформить" in v for v in procs), procs)
         self.assertEqual(m["stores"], {"D1": "Pedidos"})
 
+    def test_unnumbered_swimlane_around_shapes_is_a_zone(self):
+        xml = ('<mxfile><diagram name="p"><mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>'
+               '<mxCell id="z" value="Loja" style="swimlane;" vertex="1" parent="1"><mxGeometry x="0" y="0" width="600" height="300" as="geometry"/></mxCell>'
+               '<mxCell id="a" value="Cliente" style="rounded=0;" vertex="1" parent="1"><mxGeometry x="20" y="20" width="100" height="50" as="geometry"/></mxCell>'
+               '<mxCell id="b" value="1 Registar" style="rounded=1;" vertex="1" parent="1"><mxGeometry x="200" y="100" width="100" height="80" as="geometry"/></mxCell>'
+               '<mxCell id="e1" value="Pedido" edge="1" parent="1" source="a" target="b"><mxGeometry relative="1" as="geometry"/></mxCell>'
+               '</root></mxGraphModel></diagram></mxfile>')
+        with tempfile.TemporaryDirectory() as t:
+            p = os.path.join(t, "sw.drawio")
+            with open(p, "w", encoding="utf-8") as f: f.write(xml)
+            m, notes = dfd.import_drawio([p])
+        self.assertNotIn("Loja", [v for d_ in m["diagrams"] for v in d_["processes"].values()])
+        self.assertTrue(any(v == "Cliente" for v in m["entities"].values()))
+
     def test_hand_drawn_gane_sarson_store_box(self):
         xml = ('<mxfile><diagram name="p"><mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>'
                '<mxCell id="a" value="Cliente" style="rounded=0;" vertex="1" parent="1"><mxGeometry x="0" y="0" width="100" height="50" as="geometry"/></mxCell>'
