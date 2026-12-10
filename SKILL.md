@@ -52,7 +52,7 @@ Paths are relative to this skill's folder. The agents in `agents/` need installi
 
 ## Step 0 - settle four things before anything else
 
-Ask these four (`references/intake.md` U1–U4; the AI-use question U13 is part of the first) in one short message, each with a default so the user can answer "ok". Ask the rest of intake.md only when it starts to matter. **Learn mode** (a concept question such as "what is a context diagram?"): skip Step 0, answer, and at most ask how much they already know (U11).
+Ask these four (`references/intake.md` U1–U4; the AI-use question U13 is part of the first) in one short message, each with a default so the user can answer "ok". Ask the rest of intake.md only when it starts to matter. For a vague request (Elicit), ask only the purpose (U1) and the first data block (who sends information in, what data moves, what is kept); items 2–4 are stated with their defaults and asked later, when they matter. **Learn mode** (a concept question such as "what is a context diagram?"): skip Step 0, answer, and at most ask how much they already know (U11).
 
 1. **Purpose (U1).** Understanding DFDs / an assignment / a real system (design review, threat model, audit, onboarding)? Graded work → **coach mode** (below): never produce the diagram the student must produce; in the same question ask whether the course allows AI help (U13).
 2. **Help level (U2).** teach / coach / review / draft. Default: coach for graded work, draft otherwise. Stay on that rung until the user moves (the help ladder in intake.md). A vague request ("não sei por onde começar") goes to Elicit first, whatever the default: no diagram before the first block of answers.
