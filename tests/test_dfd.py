@@ -1054,6 +1054,22 @@ class ReviewFixes(unittest.TestCase):
         self.assertIn("exit 1 on errors and warnings", help_of("check"))
         for cmd in ("drawio", "mermaid"):
             self.assertIn("warnings never fail this", help_of(cmd))
+    def test_swimlane_read_as_a_trust_boundary_gets_a_drawing_note(self):
+        xml = """<mxfile><diagram name="Page-1"><mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>
+<mxCell id="c" value="Customer" style="rounded=0;" vertex="1" parent="1"><mxGeometry x="0" y="100" width="120" height="60" as="geometry"/></mxCell>
+<mxCell id="z" value="Backend" style="swimlane;" vertex="1" parent="1"><mxGeometry x="200" y="40" width="300" height="240" as="geometry"/></mxCell>
+<mxCell id="p2" value="2.1 Validate order" style="ellipse;" vertex="1" parent="z"><mxGeometry x="60" y="60" width="120" height="120" as="geometry"/></mxCell>
+<mxCell id="p3" value="2.2 Receive order" style="ellipse;" vertex="1" parent="1"><mxGeometry x="0" y="240" width="120" height="60" as="geometry"/></mxCell>
+<mxCell id="e1" style="endArrow=block;" edge="1" parent="1" source="c" target="p2"><mxGeometry relative="1" as="geometry"/></mxCell>
+</root></mxGraphModel></diagram></mxfile>"""
+        with tempfile.NamedTemporaryFile("w", suffix=".drawio", delete=False, encoding="utf-8") as f:
+            f.write(xml); path = f.name
+        try:
+            m, notes = dfd.import_drawio([path])
+        finally:
+            os.unlink(path)
+        self.assertEqual(m["boundaries"], [{"name": "Backend", "members": ["2.1"]}])      # still read as a zone, as before
+        self.assertTrue(any("Backend" in n and "remove it if it only groups" in n for n in notes), notes)
 
 class FourLevels(unittest.TestCase):
     """A fourth page: the decomposition of process 2.1 of the library example. Balanced, drawn and read back without loss."""

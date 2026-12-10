@@ -1950,6 +1950,8 @@ def import_drawio(paths, notation=None):
                     or ("swimlane" in st and k == "process" and not PID.match(v)          # unnumbered swimlane around shapes = a zone
                         and any(inside(o, cid) for o in verts if o != cid)):
                 zones[cid] = re.sub(r"\s+", " ", v).strip() or f"Zone {len(zones) + 1}"
+                if k == "process" and "swimlane" in st:       # a swimlane may only group shapes: the reader cannot tell, so it says so
+                    notes.append(("import.zone", {"pg": pname, "zn": zones[cid]}))
                 del verts[cid]
         # a rounded box with no number that touches a store is an (unnumbered) process, not an entity
         nb = {}
