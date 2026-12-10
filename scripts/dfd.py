@@ -2351,6 +2351,10 @@ def _replay(m, names, flows):
         F = find(n)
         if not F: problems.append(f"'{n}' is not a flow here"); at = set(); continue
         used += F
+        if k == 0 and all(kind_any(m, f["from"]) == "process" and kind_any(m, f["to"]) == "entity" for f in F):
+            problems.append(f"'{n}' starts with a reply ({', '.join(sorted({label(m, f['from']) for f in F}))} -> "
+                            f"{', '.join(sorted({label(m, f['to']) for f in F}))}): a story starts from the request "
+                            "(an entity or event) that makes the process answer")
         if k == 0 or not at:
             at = {f["to"] for f in F}; written |= {f["to"] for f in F if f["to"] in m["stores"]}; continue
         nxt, ok = set(), False

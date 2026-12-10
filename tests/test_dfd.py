@@ -211,7 +211,7 @@ class OwnMethods(unittest.TestCase):
         m = base_model()
         m["stories"] = [
             {"name": "side read", "flows": ["Cota do livro", "Dados do exemplar", "Exemplar disponível"]},
-            {"name": "outside step", "flows": ["Relatório mensal", "Dados de livro", "Dados de livro"]},
+            {"name": "outside step", "flows": ["Pedido de reserva", "Dados de livro", "Dados de livro"]},
             {"name": "context level", "flows": ["Pedido de reserva", "Aviso de disponibilidade"]},
             {"name": "context, decomposed process", "flows": ["Pedido de empréstimo", "Comprovativo de empréstimo"]}]
         rep, _, outside = dfd.check_stories(m)
@@ -635,6 +635,17 @@ class StoryOrder(unittest.TestCase):
                  {"from": "1", "to": "C", "name": "Receipt"}]}]}
         problems, _, _ = dfd._replay(m, ["Order", "Receipt"], dfd.flatten(m))
         self.assertEqual(problems, [])
+
+    def test_story_starting_at_a_process_output_is_a_problem(self):
+        m = {"lang": "en", "entities": {"C": "Customer"}, "stores": {"S": "Orders"}, "dictionary": {},
+             "diagrams": [{"expands": None, "processes": {"1": "Register order", "2": "Ship"}, "flows": [
+                 {"from": "C", "to": "1", "name": "Order"}, {"from": "1", "to": "2", "name": "Packed"},
+                 {"from": "2", "to": "C", "name": "Parcel"}]}]}
+        problems, _, _ = dfd._replay(m, ["Parcel", "Order"], dfd.flatten(m))
+        self.assertTrue(problems and "starts with a reply" in problems[0])
+        m["stories"] = [{"name": "reply first", "flows": ["Parcel", "Order"]}]
+        rep, _, _ = dfd.check_stories(m)
+        self.assertTrue(rep[0][1])
 
 class HandPositions(unittest.TestCase):
     def test_incomplete_positions_are_an_error(self):
