@@ -728,5 +728,13 @@ class InputChecks(unittest.TestCase):
     def test_valid_model_passes(self):
         dfd.validate(self.base(encrypted=True), "m.json")
 
+class ProcessZero(unittest.TestCase):
+    def test_process_zero_on_a_threat_model_page_is_not_its_own_parent(self):
+        m = dfd.load(os.path.join(FIX, "eng_flat.json"))
+        ext = next(iter(m["entities"]))
+        m["diagrams"][0]["processes"]["0"] = "System"
+        m["diagrams"][0]["flows"].append({"from": ext, "to": "worker", "name": "Pay"})
+        self.assertNotIn("B02", [c for _, c in codes(m)])
+
 if __name__ == "__main__":
     unittest.main()

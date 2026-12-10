@@ -669,7 +669,7 @@ def check(m):
     # ---- balancing: each child diagram against its parent
     for d in m["diagrams"]:
         P = d["expands"]
-        if P is None or P not in all_proc: continue
+        if P is None or P not in all_proc or all_proc[P] is d: continue     # a page with its own process '0' is not its parent
         parent = all_proc[P]
         W = diagram_title(m, d)
         pflows = [f for f in parent["flows"] if P in (f["from"], f["to"])]
