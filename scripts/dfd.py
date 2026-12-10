@@ -2298,13 +2298,14 @@ def lineage(m, target, field=None, max_chains=6):
     result = {}
     for fld in fields:
         chains = []
-        def walk(f, path, seen, sure):
+        def walk(f, path, seen, sure, chain_sure=True):
             if len(chains) >= max_chains * 3: return
             src = f["from"]; step = f"{lab(src)} --{flow_data(m, f) or '(record)'}--> "
             path = [step] + path
             k = kind_any(m, src)
             if k == "entity":
-                chains.append((0, "".join(path) + f"  [enters from {lab(src)}]")); return
+                tag = "" if chain_sure else "  [uncertain: the dictionary does not say what these flows carry]"
+                chains.append((0 if chain_sure else 2, "".join(path) + f"  [enters from {lab(src)}]{tag}")); return
             if src in seen:
                 chains.append((2, "".join(path) + "  [loop]")); return
             seen = seen | {src}
@@ -2318,8 +2319,8 @@ def lineage(m, target, field=None, max_chains=6):
                 if sure: chains.append((1, "".join(path) + f"  [GREY HOLE at {lab(src)}: {why}]"))
                 else: chains.append((3, "".join(path) + f"  [dead end at {lab(src)}: the dictionary does not say what the flows carry]"))
                 return
-            for g in hits: walk(g, path, seen, bool(yes))
-        walk(start, [lab(start["to"])], frozenset(), True)
+            for g in hits: walk(g, path, seen, bool(yes), chain_sure and bool(yes))
+        walk(start, [lab(start["to"])], frozenset(), True, True)
         good = [c for c in chains if c[0] <= 1]
         chains = [c for _, c in sorted(good or chains)][:max_chains]
         result[fld] = chains
