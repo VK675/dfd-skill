@@ -22,7 +22,7 @@ Used from SKILL.md, Review mode. The first step depends on what the user brings;
 
 ## The report
 
-- Most serious first. For each problem say *where*, *why it is wrong* (the reason, not just the rule) and *one way to fix it*.
+- Most serious first. The three main problems say *where*, *why it is wrong* (the reason, not just the rule) and a *hint*: a question, or the fix when it is a one-line fact. Other checklist items get a hint in the same form when their fix is not a one-line fact.
 - Point to the user's own sources (interview answers, brief) when a flow or entity contradicts them; quote them in their original language.
 - In coach mode use the coach reply format in SKILL.md instead.
 - Spelling and accents: one summary line at most. Content first.
