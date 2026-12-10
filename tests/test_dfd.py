@@ -924,6 +924,10 @@ class ReviewFixes(unittest.TestCase):
         self.assertEqual(len(dfd.entities_inside(m, 1, dfd.layout(m, d, dfd.pin_copies(m, d)))), 1)   # inside, as saved
         self.assertEqual(dfd._baseline_metrics(m, 1)["entities_inside"], auto)
 
+    def test_spanish_si_marks_a_condition_inside_a_name(self):
+        self.assertTrue(dfd.CONTROL.search(" " + dfd.norm("Pedido si hay stock") + " "))
+        self.assertFalse(dfd.CONTROL.search(" " + dfd.norm("Gestión de sistemas") + " "))   # a word that starts with "si" is not "si"
+
 class EvalCases(unittest.TestCase):
     """evals/<case>/ follows the layout of skill-creator's references/schemas.md. This checks the files only; the
     behaviour is graded by a model run, which is offered to the user (it is billed and uses subagents or Claude Code)."""

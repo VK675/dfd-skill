@@ -274,7 +274,7 @@ def phys_key(nm):
     return re.sub(r"\s+", " ", re.sub(r"[()\[\],;:/\\.]", " ", norm(nm))).strip()
 
 CONTROL = re.compile(r"^ se |(?<!para) se .* (entao|:)| (retry|if|else|loop|repeat|next step|go to|goto|senao|caso contrario|repetir|tentar novamente|"
-                     r"si .* entonces|si |entonces|sino|bucle|reintentar|"
+                     r"si .* entonces|si|entonces|sino|bucle|reintentar|"
                      r"если|иначе|повторить|цикл) ")
 CLOCK = re.compile(r" (clock|timer|time|calendar|scheduler|cron|relogio|reloj|tempo|calendario|temporizador|agendador|horario|"
                    r"часы|таймер|время|календарь|планировщик) ")
