@@ -501,23 +501,28 @@ def check(m):
     annotated = bool(m.get("boundaries")) or any(any(k in f for k in ("data", "protocol", "auth", "encrypted"))
                                                   for d in m["diagrams"] for f in d["flows"])
     if annotated:
+        def e02(f, W, nm):      # classified data in plaintext across a boundary; flatten() leaves out the context page's flows
+            if crosses(m, f) and f.get("encrypted") is False and f.get("data"):
+                add("info" if f.get("accepted_risk") else "error", "E02.accepted" if f.get("accepted_risk") else "E02", W, nm=nm, data=f['data'], risk=f.get("accepted_risk"))
         seen_e = set()
         for f in flatten(m):
             key = (f["from"], f["to"], norm(f.get("name", "")))
             if key in seen_e: continue
             seen_e.add(key)
             W = diagram_title(m, f["_d"]); nm = f.get("name") or "(record)"
+            e02(f, W, nm)
             if crosses(m, f):
                 if plain_protocol(f) and f.get("encrypted") is not True and f.get("encrypted") is not False:
                     add("info" if f.get("accepted_risk") else ("error" if f.get("data") else "warn"), "E05.data" if f.get("data") else "E05", W, nm=nm, proto=f['protocol'], data=f.get("data"))
-                if f.get("encrypted") is False and f.get("data"):
-                    add("info" if f.get("accepted_risk") else "error", "E02.accepted" if f.get("accepted_risk") else "E02", W, nm=nm, data=f['data'], risk=f.get("accepted_risk"))
                 if f.get("auth") and no_auth(f) and kind_any(m, f["from"]) == "entity":
                     add("info", "E01.accepted", W, nm=nm, frm=label(m, f['from']), auth=f['auth'])
                 if f.get("protocol") and not f.get("auth") and kind_any(m, f["from"]) == "entity" and not ai_kind(m, f["from"]):
                     add("warn", "E01.proto", W, nm=nm, frm=label(m, f['from']), proto=f['protocol'])
                 if not f.get("protocol") and not f.get("auth"):
                     add("warn", "E01.none", W, nm=nm, frm=label(m, f['from']), to=label(m, f['to']))
+        for d in m["diagrams"]:
+            if d["expands"] is None:                              # the context page: its flows are replaced by the children's
+                for f in d["flows"]: e02(f, diagram_title(m, d), f.get("name") or "(record)")
         for d in m["diagrams"]:
             P = d["expands"]
             if P is None or P not in {x for d2 in m["diagrams"] for x in d2["processes"]}: continue

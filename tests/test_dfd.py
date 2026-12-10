@@ -1146,6 +1146,11 @@ class ReviewFixes(unittest.TestCase):
         self.assertEqual(first[0], second[0])                       # the same positions
         self.assertEqual(first[1], second[1])                       # and the same metrics
 
+    def test_context_flow_plaintext_pii_across_a_boundary_is_an_error(self):
+        m = dfd.load(os.path.join(FIX, "inherit_child.json"))       # decomposed, so flatten() drops this context flow
+        found = [(i["severity"], i["diagram"], i["code"]) for i in dfd.check(m)]
+        self.assertIn(("error", dfd.diagram_title(m, m["diagrams"][0]), "E02"), found)
+
 class FourLevels(unittest.TestCase):
     """A fourth page: the decomposition of process 2.1 of the library example. Balanced, drawn and read back without loss."""
     def model(self):

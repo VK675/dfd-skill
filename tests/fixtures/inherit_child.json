@@ -1,0 +1,30 @@
+{
+  "system": "Online shop",
+  "lang": "en",
+  "levels": "context-then-0",
+  "notation": "yourdon",
+  "entities": {"CLI": "Customer"},
+  "stores": {"D1": "Orders"},
+  "boundaries": [
+    {"name": "Internet (untrusted)", "members": ["CLI"]},
+    {"name": "Shop backend", "members": ["0", "D1"]}
+  ],
+  "dictionary": {
+    "Order": "Customer name + Address + {Product}",
+    "Receipt": "Order number + Total"
+  },
+  "diagrams": [
+    {"expands": null, "processes": {"0": "Online shop"},
+     "flows": [
+       {"from": "CLI", "to": "0", "name": "Order", "data": "PII", "protocol": "HTTP", "encrypted": false},
+       {"from": "0", "to": "CLI", "name": "Receipt", "protocol": "HTTPS", "auth": "session"}
+     ]},
+    {"expands": "0", "processes": {"1": "Register order", "2": "Send receipt"},
+     "flows": [
+       {"from": "CLI", "to": "1", "name": "Order"},
+       {"from": "1", "to": "D1", "name": "New order"},
+       {"from": "D1", "to": "2", "name": "Order"},
+       {"from": "2", "to": "CLI", "name": "Receipt"}
+     ]}
+  ]
+}
