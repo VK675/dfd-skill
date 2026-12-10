@@ -2307,11 +2307,11 @@ REFINE_MOVES = ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (-1, -1), (1, -1), (-1
 
 def _judge_job(args):
     """Worker: the ranking of one set of positions on its page (module level, so a process pool can run it)."""
-    m, di, pos = args
+    m, di, pos, refine = args
     met = _metrics_for(m, di, pos)
     if met is None: return (9e9,), None
     met["entities_inside"] = len(entities_inside(m, di, pos))
-    return layout_rank(met, pos), met
+    return layout_rank(met, pos, refine), met
 
 def _shapes_apart(m, d, pos, x, gap=16):
     """Does element x keep at least `gap` px between its box and every other element's box?"""
@@ -2332,7 +2332,8 @@ def refine_positions(m, di, pos, step=16, budget=300, workers=None, log=print):
     from concurrent.futures import ProcessPoolExecutor
     d = m["diagrams"][di]
     cur = {x: list(v[:2]) for x, v in pos.items()}
-    rank, met = _judge_job((m, di, cur))
+    rank, met = _judge_job((m, di, cur, True))
+    if met is None: raise SystemExit(f"'{diagram_title(m, d)}': the saved positions do not draw, nothing to refine")
     start_met = met
     t0, rounds = time.time(), 0
     ex = ProcessPoolExecutor(max_workers=workers or max(1, (os.cpu_count() or 2) - 1))
@@ -2346,7 +2347,7 @@ def refine_positions(m, di, pos, step=16, budget=300, workers=None, log=print):
                     if p[x][0] < 0 or p[x][1] < 0 or not _shapes_apart(m, d, p, x): continue
                     moves.append(p)
             if not moves: break
-            judged = list(ex.map(_judge_job, [(m, di, p) for p in moves], chunksize=2))
+            judged = list(ex.map(_judge_job, [(m, di, p, True) for p in moves], chunksize=2))
             k = min(range(len(moves)), key=lambda i: judged[i][0])
             if not judged[k][0] < rank: break
             cur, rank, met = moves[k], judged[k][0], judged[k][1]
@@ -2357,12 +2358,19 @@ def refine_positions(m, di, pos, step=16, budget=300, workers=None, log=print):
         ex.shutdown(wait=False, cancel_futures=True)
     return cur, start_met, met
 
-def layout_rank(met, pos):
-    """Lexicographic: zone intruders, entities inside the page, crossings, lines through shapes, labels on shapes,
-    label overlaps, copies used, then labels on other lines, detached labels and the longest flow (visual.md ranking)."""
+def layout_rank(met, pos, refine=False):
+    """Lexicographic ranking of a page (visual.md). Automatic search: zone intruders, entities inside the page,
+    crossings, lines through shapes, labels on shapes, label overlaps, copies used, labels on other lines, labels
+    on zone outlines, detached labels, longest flow. Refinement (refine=True) of a hand-placed page: the drawing
+    rules come first and the entity placement after them, so a move never adds a crossing to move an entity."""
     if met is None: return (9e9,)
     copies = sum(1 for x in (pos or {}) if "#" in x)
-    return (met.get("zone_intruders", 0) + met.get("flows_through_zones", 0), met.get("entities_inside", 0),
+    zone = met.get("zone_intruders", 0) + met.get("flows_through_zones", 0)
+    if refine:
+        return (zone, met["crossings"], met["lines_through_shapes"], met["labels_on_shapes"], met["label_overlaps"],
+                copies, met["labels_on_other_lines"], met.get("labels_on_zone_lines", 0), met.get("labels_detached", 0),
+                met.get("entities_inside", 0), met["longest_flow"] / 400)
+    return (zone, met.get("entities_inside", 0),
             met["crossings"], met["lines_through_shapes"], met["labels_on_shapes"], met["label_overlaps"],
             copies, met["labels_on_other_lines"], met.get("labels_on_zone_lines", 0), met.get("labels_detached", 0),
             met["longest_flow"] / 400)

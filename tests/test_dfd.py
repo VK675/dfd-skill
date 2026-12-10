@@ -866,7 +866,8 @@ class Refine(unittest.TestCase):
         pos = {k: list(v) for k, v in m["diagrams"][di]["positions"].items()}
         cur, met_before, met_after = dfd.refine_positions(m, di, pos, budget=4, workers=2, log=lambda *_: None)
         self.assertEqual(set(cur), set(pos))
-        self.assertLessEqual(dfd.layout_rank(met_after, cur), dfd.layout_rank(met_before, pos))
+        self.assertLessEqual(dfd.layout_rank(met_after, cur, True), dfd.layout_rank(met_before, pos, True))
+        self.assertLessEqual(met_after["crossings"], met_before["crossings"])   # a move never adds a crossing
 
     def test_a_move_that_puts_two_shapes_on_each_other_is_refused(self):
         m = dfd.load(os.path.join(EX, "biblioteca.json"))

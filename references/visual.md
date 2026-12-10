@@ -37,6 +37,7 @@ Evidence-ranked rules for layout and style. Raw research: `research/05-perceptio
 2. `python3 scripts/dfd.py metrics model.json` → crossings 0, lines through shapes 0, labels on shapes 0.
 3. Render (`preview.py --scale 2`), look at it, then give the PNG to a **fresh reader** (`agents/dfd-viewer.md`): first glance, three path-tracing tasks, unattachable labels. A fix is only kept if the metrics stay the same and the reader's problems go away.
 4. Last touch: `"label_at"` on one flow, or swap two cells by hand in `"positions"` and re-run `metrics`.
+5. Polish a page that is nearly right: `layout model.json --diagram N --refine --write`. It moves one element at a time by 16 px (eight directions), judges every move on the real page ranking in parallel, and keeps a move only when the ranking strictly improves, so the page never gets worse. One evaluation of a dense page takes about a second, so a round of moves takes tens of seconds and the search stops after `--budget` seconds. It only makes small moves: a page that needs a different arrangement is better redone with step 1 (`--diagram N --write`).
 
 ## Do not
 
