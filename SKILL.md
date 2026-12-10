@@ -1,12 +1,25 @@
 ---
 name: dfd
-description: Data Flow Diagrams (DFD) at every level - context diagram, level 0/1/2, balancing, data dictionary - for students and engineers. Teaches the concepts, interviews the user like a systems analyst before drawing, builds draw.io / Mermaid diagrams from a checked model, and reviews existing DFDs (including .drawio files) against the classic rules. Also covers the industry layer (trust boundaries, STRIDE, PCI/GDPR data-flow maps). Use when the user asks about DFDs, "diagrama de fluxo de dados", "диаграмма потоков данных", context diagrams, or wants a DFD drawn, explained or reviewed.
+description: "Data Flow Diagrams (DFD) at every level: context diagram (Nível 0 or Level 0 in some courses), levels 1–2, balancing, data dictionary, and the step from stores to an E-R model. For students and engineers. Teaches the concepts, interviews the user like a systems analyst before drawing, builds draw.io or Mermaid diagrams from a checked model, reviews existing DFDs (including .drawio files) against the classic rules, and covers the security layer (trust boundaries, STRIDE/LINDDUN, PCI/GDPR data-flow maps). Use for any DFD or data flow diagram, 'diagrama de fluxo de dados', 'diagrama de contexto', 'диаграмма потоков данных', 'контекстная диаграмма', or any request to draw, explain, review or grade one. Do NOT use for flowcharts, BPMN, UML activity or sequence diagrams, or a plain ER diagram; the one ER step covered is deriving it from a DFD's stores (references/data-modelling.md)."
 disable-model-invocation: true
 ---
 
 # DFD skill
 
 A DFD shows **what data enters a system, where it is transformed, where it rests and where it leaves**. It never shows order, decisions or loops (that is a flowchart / BPMN). Everything in this skill follows from that sentence.
+
+## Quick start
+
+Find the row that matches the request. Commands run from this skill's folder.
+
+| The request | Start with |
+|---|---|
+| A concept explained ("what is a context diagram?") | Learn mode: `references/theory.md`; no script needed |
+| A DFD for an assignment or a real system | Step 0, then Elicit, then Build (coach mode if it is graded work) |
+| A diagram from a finished model | `python3 scripts/dfd.py check model.json`, then `layout model.json --write`, then `drawio model.json -o name.drawio` |
+| A .drawio file to check | `python3 scripts/dfd.py import file.drawio --check -o model.json` (Review) |
+| A class of student files | `python3 scripts/dfd.py grade *.drawio -o reports/ --rules course.json` |
+| A diagram moved by hand in draw.io | `python3 scripts/dfd.py sync model.json edited.drawio --write` |
 
 Files (read only what the current step needs):
 
@@ -17,13 +30,13 @@ Files (read only what the current step needs):
 | `references/intake.md` | Step 0 and checkpoints: questions about the *job* (purpose, help level, conventions, deliverable) |
 | `references/house-rules.md`, `rules/` | make `check`/`drawio`/`import` follow a course's or team's own conventions (`--rules file.json`) |
 | `references/questions.md` | interviewing about the *system* before drawing; validating a draft |
-| `references/visual.md` | readability rules and the layout workflow (`layout`, `metrics`, `dfd-viewer`) |
+| `references/visual.md` | readability rules, the layout workflow for dense pages, the context page and label placement |
 | `references/data-modelling.md` | the stores → dictionary → E-R / relational chain: procedure, checks, sources (DFD assignments that ask for an E-R model) |
 | `references/approaches.md` | the skill's own methods: field ledger (G01), `lineage`, `stories`, round-trip `diff`, layout search, help ladder, boundary tests |
 | `references/industry.md` | engineer mode: threat modeling, trust boundaries, compliance, keeping DFDs alive |
-| `references/engineer-mode.md` | engineer mode steps and the audit against an implementation (moved out of this file) |
+| `references/engineer-mode.md` | engineer mode steps and the audit against an implementation |
 | `references/model-format.md` | writing the JSON model the scripts read |
-| `scripts/dfd.py` | `check`, `layout`, `drawio`, `mermaid`, `metrics`, `import`, `sync`, `orient` (mirror a page for reading direction, `--write`), `tables` (dictionary, CRUD, event list), `stride` (`--privacy` = LINDDUN), `lineage`, `stories`, `diff`, `grade` (stdlib Python 3.9+; `python3 scripts/dfd.py -h` lists them) |
+| `scripts/dfd.py` | `check`, `layout`, `drawio`, `mermaid`, `metrics`, `import`, `sync`, `orient` (mirror a page for reading direction, `--write`), `tables` (dictionary, CRUD, event list), `stride` (`--privacy` = LINDDUN), `lineage`, `stories`, `diff`, `grade` (stdlib Python 3.9+; `python3 scripts/dfd.py -h` lists them with their options) |
 | `scripts/preview.py` | render a .drawio to PNG so you can look at your own output |
 | `agents/dfd-critic.md`, `agents/dfd-stakeholder.md`, `agents/dfd-viewer.md` | fresh-eyes review; role-played interviewee; fresh reader of a rendered PNG |
 | `agents/dfd-skill-critic.md` | independent critic of this skill itself (black-box, adversarial, competitors); for maintainers |
@@ -76,11 +89,11 @@ Use `references/questions.md`. Order: boundary → entities → events (includin
 1. **Model.** Write the model JSON (`references/model-format.md`): entities, stores, data dictionary, one diagram per level with explicit flows, and the user's `"stories"`. Course conventions: `"rules"` or `--rules file.json` (`references/house-rules.md`).
 2. **Check.** `python3 scripts/dfd.py check model.json` → fix every error; consider each warning and note. Then `python3 scripts/dfd.py stories model.json` (every story walks through; processes no story touches are questioned) and, for key outputs, `python3 scripts/dfd.py lineage model.json "Output flow"` (each field traced to where it enters, is calculated, or a grey hole).
 3. **Human pass.** The checker cannot see wrong boundaries, missing events, physical details it has no word for, or names that are correct but unclear (`references/rules.md`, section H).
-4. **Lay out.** `python3 scripts/dfd.py layout model.json --write`: every decomposition page without `"positions"` gets dozens of grid layouts (with and without copies of busy entities/stores) run in parallel and judged by the real page metrics: seconds for small pages, up to the `--budget` (150 s per page) for dense ones, keeping the best found; progress is printed. Entities are pushed to the outside. The context page has its own layout. A run over two minutes can outlast the shell's default timeout: start it in the background, or use `--budget 60` for drafts. Redo one page: `--diagram N --all`, where N is the page's index in `diagrams` (0 = first).
+4. **Lay out.** `python3 scripts/dfd.py layout model.json --write` searches arrangements for every page without `"positions"`, judges each by the real page metrics and keeps the best one within a time budget (`--budget`, 150 s per page). Entities are pushed to the outside. The context page has its own automatic layout and never gets saved positions. Redo one page with `--diagram N --write` (N = its index in `diagrams`, 0 = first); `--all` redoes every page. The method and the dense-page workflow are in `references/visual.md`.
 5. **Output.**
    - draw.io: `python3 scripts/dfd.py drawio model.json -o name.drawio` (one page per level; copies of busy elements marked `*`; ids, zones, annotations and the dictionary are embedded so `import` reads the file back without loss).
    - Mermaid: `python3 scripts/dfd.py mermaid model.json -o name.md` (Obsidian, GitHub, docs; shapes approximated).
-6. **Look at it.** `python3 scripts/dfd.py metrics model.json` (targets: 0 crossings, 0 lines through shapes, 0 labels on shapes, 0 zone intruders), then `python3 scripts/preview.py name.drawio` and Read the PNGs (`--scale 2` for a report). Before delivering a dense page, give the PNG to the `dfd-viewer` agent when fresh eyes can change the result; for a stronger test ask it for a transcription and run `dfd.py diff model.json reading.txt --diagram N` (`references/approaches.md` §4). Last touches: `"label_at"` on one flow, or swap two cells in `"positions"`. If the user drags shapes in draw.io, `python3 scripts/dfd.py sync model.json edited.drawio --write` takes the new places back into the model and lists any content they changed.
+6. **Look at it.** `python3 scripts/dfd.py metrics model.json` (targets: 0 crossings, 0 lines through shapes, 0 labels on shapes, 0 zone intruders, 0 detached labels), then `python3 scripts/preview.py name.drawio` and Read the PNGs (`--scale 2` for a report). Before delivering a dense page, give the PNG to the `dfd-viewer` agent when fresh eyes can change the result; for a stronger test ask it for a transcription and run `dfd.py diff model.json reading.txt --diagram N` (`references/approaches.md` §4). Last touches: `"label_at"` on one flow (a preference, not an order), or swap two cells in `"positions"`. If the user drags shapes in draw.io, `python3 scripts/dfd.py sync model.json edited.drawio --write` takes the new places back into the model and lists any content they changed.
 7. **Deliver** with: the data dictionary, the event list, the CRUD matrix (`python3 scripts/dfd.py tables model.json -o tables.md` drafts all three: fill every `?`, confirm event types and C/U/D), the assumptions, and a short "how to read it" paragraph per level (one sentence per flow if the course template asks for it). Page titles follow `levels`; to match a course's own wording exactly, set `"title"` on a diagram.
 
 ### Review - check an existing DFD
@@ -101,6 +114,14 @@ Read `references/engineer-mode.md` (section Audit): per external role, compare w
 
 ### Engineer mode (real systems)
 Read `references/engineer-mode.md` before doing this: trust boundaries, classification, STRIDE / LINDDUN / OWASP LLM sheets, `check` E01–E04, and the `stride` command.
+
+## Gotchas
+
+Things that go wrong in practice:
+- **Saved positions block a new element.** On a page with `"positions"`, `drawio` and `layout` stop with `positions: no position for X on '…'` when a flow adds an element without a position. Add `"X": [x, y]` by hand (top-left corner), or redo the page with `layout model.json --diagram N --write`.
+- **`layout` leaves finished pages alone.** Without `--diagram` or `--all`, a page that already has positions is kept ("has positions, kept"), even after its flows changed. Its shapes keep their old places and the new flows are drawn between them, possibly across other shapes: run `metrics` after such an edit.
+- **The language guess can be wrong on a small page.** `import` prints `language guessed: xx` when it guesses from few labels. Check the note and pass `--lang`; a misread notation needs `--notation`.
+- **Layout takes minutes on dense pages.** Each page can use its whole budget (150 s by default). Run a whole model in the background, or use `--budget 60` for a draft.
 
 ## Coach mode (assignments, learning)
 
@@ -140,7 +161,7 @@ Naming the arrow that is wrong is fine; naming what it should be is not.
 - [ ] H-checks done (`references/rules.md`): no grey holes, events complete incl. time-triggered, exceptions covered, logical names.
 - [ ] The data dictionary defines every flow and store; it matches the ER model if there is one.
 - [ ] Event list and assumptions written down.
-- [ ] `layout` + `metrics`: 0 crossings, 0 lines through shapes, 0 labels on shapes, 0 zone intruders (or explained). Looked at the rendered picture: no dangling arrows, labels on their arrows, readable at print size.
+- [ ] `layout` + `metrics`: 0 crossings, 0 lines through shapes, 0 labels on shapes, 0 zone intruders, 0 detached labels (or explained). Looked at the rendered picture: no dangling arrows, labels on their arrows, readable at print size.
 - [ ] Engineer mode: trust boundaries, classification, threats → work items, owner + date.
 
 ## Honesty
