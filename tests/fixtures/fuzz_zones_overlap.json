@@ -1,0 +1,267 @@
+{
+ "system": "Booking platform",
+ "lang": "en",
+ "levels": "context-then-0",
+ "notation": "yourdon",
+ "entities": {
+  "FOR": "External API",
+  "WAR": "Manager",
+  "ADM": "Auditor",
+  "SUP": "Administrator",
+  "AUD": "Customer",
+  "CLI": "Courier",
+  "MGR": "Bank"
+ },
+ "stores": {
+  "D1": "Stock"
+ },
+ "dictionary": {},
+ "diagrams": [
+  {
+   "expands": null,
+   "processes": {
+    "0": "Booking platform"
+   },
+   "flows": [
+    {
+     "from": "FOR",
+     "to": "0",
+     "name": "error message",
+     "protocol": "SMTP",
+     "data": "PII"
+    },
+    [
+     "FOR",
+     "0",
+     "audit entry"
+    ],
+    [
+     "FOR",
+     "0",
+     "status update"
+    ],
+    {
+     "from": "FOR",
+     "to": "0",
+     "name": "order"
+    },
+    {
+     "from": "WAR",
+     "to": "0",
+     "name": "confirmation receipt status update",
+     "protocol": "gRPC",
+     "auth": "session"
+    },
+    [
+     "0",
+     "ADM",
+     "error message"
+    ],
+    {
+     "from": "0",
+     "to": "ADM",
+     "name": "customer data",
+     "label_at": -0.5
+    },
+    {
+     "from": "ADM",
+     "to": "0",
+     "name": "customer data",
+     "protocol": "HTTPS",
+     "data": "card data",
+     "label_at": 0
+    },
+    {
+     "from": "0",
+     "to": "SUP",
+     "name": "status update",
+     "auth": "token"
+    },
+    [
+     "SUP",
+     "0",
+     "invoice"
+    ],
+    {
+     "from": "0",
+     "to": "SUP",
+     "name": "approval",
+     "protocol": "gRPC",
+     "data": "card data"
+    },
+    {
+     "from": "0",
+     "to": "AUD",
+     "name": "error message",
+     "protocol": "SQL",
+     "encrypted": false
+    },
+    [
+     "0",
+     "CLI",
+     "stock level"
+    ],
+    {
+     "from": "CLI",
+     "to": "0",
+     "name": "stock level"
+    },
+    [
+     "MGR",
+     "0",
+     "stock level payment audit entry"
+    ],
+    {
+     "from": "0",
+     "to": "MGR",
+     "name": "reservation request",
+     "protocol": "SMTP"
+    }
+   ]
+  },
+  {
+   "expands": "0",
+   "processes": {
+    "1": "Update inventory",
+    "2": "Calculate tax",
+    "3": "Issue receipt",
+    "4": "Archive record",
+    "5": "Check stock",
+    "6": "Charge payment"
+   },
+   "flows": [
+    {
+     "from": "6",
+     "to": "D1",
+     "name": "approval invoice reservation request",
+     "protocol": "MQTT"
+    },
+    {
+     "from": "0",
+     "to": "1",
+     "name": "order",
+     "data": "PII"
+    },
+    {
+     "from": "2",
+     "to": "D1",
+     "name": "payment audit entry error message",
+     "protocol": "MQTT"
+    },
+    {
+     "from": "3",
+     "to": "AUD",
+     "name": "payment approval order"
+    },
+    {
+     "from": "D1",
+     "to": "1",
+     "name": "payment",
+     "auth": "OAuth 2.0"
+    },
+    [
+     "D1",
+     "1",
+     "audit entry"
+    ],
+    {
+     "from": "AUD",
+     "to": "4",
+     "name": "customer data",
+     "auth": "session"
+    },
+    [
+     "4",
+     "AUD",
+     "stock level login credentials receipt"
+    ],
+    {
+     "from": "4",
+     "to": "AUD",
+     "name": "order",
+     "data": "secret"
+    },
+    [
+     "D1",
+     "3",
+     "order"
+    ],
+    [
+     "D1",
+     "3",
+     "status update"
+    ],
+    {
+     "from": "1",
+     "to": "6",
+     "name": "reservation request"
+    },
+    {
+     "from": "0",
+     "to": "2",
+     "name": "audit entry",
+     "data": "PII",
+     "label_at": 0
+    },
+    {
+     "from": "AUD",
+     "to": "4",
+     "name": "receipt",
+     "protocol": "HTTPS",
+     "auth": "OAuth 2.0"
+    },
+    {
+     "from": "6",
+     "to": "AUD",
+     "name": "customer data",
+     "data": "card data",
+     "label_at": 0
+    },
+    [
+     "1",
+     "D1",
+     "customer data delivery note stock level"
+    ],
+    {
+     "from": "4",
+     "to": "1",
+     "name": "approval",
+     "auth": "API key"
+    },
+    {
+     "from": "5",
+     "to": "AUD",
+     "name": "error message",
+     "auth": "token"
+    },
+    [
+     "5",
+     "AUD",
+     "approval"
+    ],
+    [
+     "D1",
+     "ZZ9",
+     "ghost flow"
+    ]
+   ]
+  }
+ ],
+ "boundaries": [
+  {
+   "name": "Internet (untrusted)",
+   "members": [
+    "5",
+    "4",
+    "MGR"
+   ]
+  },
+  {
+   "name": "Backend",
+   "members": [
+    "ADM",
+    "AUD"
+   ]
+  }
+ ]
+}

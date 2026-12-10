@@ -821,6 +821,74 @@ class OffPageReference(unittest.TestCase):
         ends = {(f[0], f[1]) if isinstance(f, list) else (f["from"], f["to"]) for f in page["flows"]}
         self.assertIn(("3.2", "4"), ends)                  # the reference itself survives the round trip
 
+class FuzzRegressions(unittest.TestCase):
+    """Found by the robustness run (2026-12-10). Two fixtures from that run reproduce the old bugs on the committed code:
+    the drawing of a model with trust zones depended on the hash seed, and an automatic layout put a process over an
+    entity. A self-loop crashed the drawing; the refinement's judge drew a different page than the one drawn."""
+    FIXTURES = [os.path.join(FIX, "fuzz_zones_overlap.json"), os.path.join(FIX, "fuzz_zones_seed.json")]
+
+    def test_self_loop_is_not_drawn_and_does_not_crash(self):
+        m = {"entities": {"E": "Customer"}, "stores": {}, "diagrams": [
+            {"expands": None, "processes": {"0": "System"}, "flows": [{"from": "E", "to": "E", "name": "loop"}]}]}
+        self.assertIn("<mxfile", dfd.to_drawio(m))
+
+    def test_auto_layout_with_zones_is_the_same_under_any_hash_seed(self):
+        for path in self.FIXTURES:
+            src = dfd.load(path)
+            for d in src["diagrams"]: d.pop("positions", None)
+            with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8") as f:
+                json.dump(src, f, ensure_ascii=False); tmp = f.name
+            code = ("import sys, hashlib; sys.path.insert(0, %r); import dfd; m = dfd.load(%r); "
+                    "print(hashlib.md5(dfd.to_drawio(m).encode()).hexdigest())") % (os.path.join(ROOT, "scripts"), tmp)
+            try:
+                hashes = set()
+                for seed in ("0", "1", "2"):
+                    env = dict(os.environ, PYTHONHASHSEED=seed)
+                    r = subprocess.run([sys.executable, "-B", "-c", code], env=env, capture_output=True, text=True, timeout=300)
+                    self.assertEqual(r.returncode, 0, r.stderr)
+                    hashes.add(r.stdout.strip())
+            finally:
+                os.unlink(tmp)
+            self.assertEqual(len(hashes), 1, f"{os.path.basename(path)}: the drawing depends on the hash seed")
+
+    def test_automatic_layout_with_zones_has_no_overlapping_elements(self):
+        # run under fixed hash seeds: the old overlap depended on the seed (0 and 2 overlapped, 1 did not)
+        code = ("import sys; sys.path.insert(0, %r); import dfd; m = dfd.load(%r); n = 0\n"
+                "for d in m['diagrams']:\n"
+                "    d.pop('positions', None)\n"
+                "    pos = dfd.layout(m, d, dfd.split_heavy(m, d))\n"
+                "    bx = {x: (p[0], p[1], p[0] + dfd.size(m, d, x)[0], p[1] + dfd.size(m, d, x)[1]) for x, p in pos.items()}\n"
+                "    ks = list(bx)\n"
+                "    for i, a in enumerate(ks):\n"
+                "        for b in ks[i + 1:]:\n"
+                "            A, B = bx[a], bx[b]\n"
+                "            if min(A[2], B[2]) - max(A[0], B[0]) > 0 and min(A[3], B[3]) - max(A[1], B[1]) > 0: n += 1\n"
+                "print(n)") % (os.path.join(ROOT, "scripts"), self.FIXTURES[0])
+        for seed in ("0", "1", "2"):
+            env = dict(os.environ, PYTHONHASHSEED=seed)
+            r = subprocess.run([sys.executable, "-B", "-c", code], env=env, capture_output=True, text=True, timeout=300)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(r.stdout.strip(), "0", f"seed {seed}: overlapping elements in the automatic layout")
+
+    def test_refinement_judges_the_page_that_is_drawn(self):
+        m = {"system": "Shop", "lang": "en", "levels": "neutral", "notation": "yourdon",
+             "entities": {"CLI": "Customer"}, "stores": {"D1": "Orders"},
+             "dictionary": {"Order": "Id + Items", "Receipt": "Id + Total", "Items": "Item + Quantity"},
+             "diagrams": [
+                 {"expands": None, "processes": {"0": "Shop"},
+                  "flows": [{"from": "CLI", "to": "0", "name": "Order"}, {"from": "0", "to": "CLI", "name": "Receipt"}]},
+                 {"expands": "0", "processes": {"1": "Take order", "2": "Pack", "3": "Ship", "4": "Invoice"},
+                  "flows": [{"from": "CLI", "to": "1", "name": "Order"}, {"from": "1", "to": "D1", "name": "Order"},
+                            {"from": "2", "to": "3", "name": "Items"}, {"from": "3", "to": "4", "name": "Items"},
+                            {"from": "4", "to": "CLI", "name": "Receipt"}]},
+                 {"expands": "3", "processes": {"3.1": "Label", "3.2": "Hand over"},
+                  "flows": [{"from": "CLI", "to": "3.1", "name": "Order"}, {"from": "3.1", "to": "3.2", "name": "Items"},
+                            {"from": "3.2", "to": "4", "name": "Items"}]}]}
+        dfd.to_drawio(m)
+        drawn = dict(m["diagrams"][2]["_metrics"])
+        judged = dfd._metrics_for(m, 2, None)
+        self.assertEqual(judged, drawn)          # every metric, including the flow count (a reference to 4 was dropped)
+
 class EvalCases(unittest.TestCase):
     """evals/<case>/ follows the layout of skill-creator's references/schemas.md. This checks the files only; the
     behaviour is graded by a model run, which is offered to the user (it is billed and uses subagents or Claude Code)."""

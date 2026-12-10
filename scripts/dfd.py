@@ -1252,7 +1252,7 @@ def layout(m, d, flows):
         if not moved: break
     if m.get("boundaries"):                                 # keep other zones' shapes outside each zone box
         for _ in range(4):
-            for zname in {zone_of(m, n) for n in nodes} - {None}:
+            for zname in sorted({zone_of(m, n) for n in nodes} - {None}):     # sorted: the set order depends on the hash seed
                 mem = [n for n in nodes if zone_of(m, n) == zname]
                 x1 = min(P[n][0] - W[n][0] / 2 for n in mem) - 70; x2 = max(P[n][0] + W[n][0] / 2 for n in mem) + 70
                 y1 = min(P[n][1] - W[n][1] / 2 for n in mem) - 70; y2 = max(P[n][1] + W[n][1] / 2 for n in mem) + 70
@@ -1261,6 +1261,17 @@ def layout(m, d, flows):
                     if x1 < P[n][0] + W[n][0] / 2 and P[n][0] - W[n][0] / 2 < x2 and y1 < P[n][1] + W[n][1] / 2 and P[n][1] - W[n][1] / 2 < y2:
                         if P[n][0] >= (x1 + x2) / 2: P[n][0] = x2 + W[n][0] / 2 + 10
                         else: P[n][0] = x1 - W[n][0] / 2 - 10
+    for _ in range(6):                                      # no two elements may overlap: the zone and spread steps above can
+        changed = False                                     # push one shape onto another (fuzz: a process over an entity)
+        for i, a_ in enumerate(nodes):
+            for b_ in nodes[i + 1:]:
+                ox = (W[a_][0] + W[b_][0]) / 2 + 10 - abs(P[a_][0] - P[b_][0])
+                oy = (W[a_][1] + W[b_][1]) / 2 + 10 - abs(P[a_][1] - P[b_][1])
+                if ox > 0 and oy > 0:
+                    if ox <= oy: P[b_][0] += ox if P[b_][0] >= P[a_][0] else -ox
+                    else: P[b_][1] += oy if P[b_][1] >= P[a_][1] else -oy
+                    changed = True
+        if not changed: break
     minx = min(P[n][0] - W[n][0] / 2 for n in nodes); miny = min(P[n][1] - W[n][1] / 2 for n in nodes)
     for n in nodes:
         w, h = W[n]
@@ -1325,6 +1336,8 @@ def to_drawio(m):
     for di, d in enumerate(m["diagrams"]):
         title = diagram_title(m, d)
         flows = pin_copies(m, d) if d.get("positions") else split_heavy(m, d)
+        # a flow from an element to itself has no line to draw (check reports it as R13); drawing it used to crash
+        flows = [f for f in flows if base(f["from"]) != base(f["to"])]
         pos = layout(m, d, flows)
         copies = any("#" in x for x in pos)
         meta = []
@@ -2303,13 +2316,18 @@ def entities_inside(m, di, pos):
     return [x for x, (c, r) in cell.items() if base(x) in m["entities"] and min(cs) < c < max(cs) and min(rs) < r < max(rs)]
 
 def _metrics_for(m, di, pos):
-    """Real page metrics (exact ports, lanes, labels) for diagram di drawn with these positions."""
+    """Real page metrics (exact ports, lanes, labels) for diagram di drawn with these positions. The other pages stay
+    in the model as bare stubs (their processes decide which references are off-page), so the judged drawing is the
+    drawn one; a single-page copy made an off-page box size and route differently (fuzz finding)."""
     import copy
-    mm = copy.deepcopy(m); mm["diagrams"] = [copy.deepcopy(m["diagrams"][di])]
-    d = mm["diagrams"][0]
+    diagrams = []
+    for i, x in enumerate(m["diagrams"]):
+        if i == di: diagrams.append(copy.deepcopy(x))
+        else: diagrams.append({"expands": x.get("expands"), "processes": copy.deepcopy(x.get("processes", {})), "flows": []})
+    mm = copy.deepcopy({k: v for k, v in m.items() if k != "diagrams"}); mm["diagrams"] = diagrams
+    d = diagrams[di]
     if pos is None: d.pop("positions", None)
     else: d["positions"] = pos
-    if d["expands"] is None: d["expands"] = "__ctx__"     # metrics are computed only for lower levels
     try:
         to_drawio(mm)
     except Exception:
