@@ -71,7 +71,7 @@ Skip any question the conversation, the assignment text or an existing diagram a
 ## Modes
 
 ### Learn - explain a concept
-Use `references/theory.md`. Explain with one small example from the user's own domain, then ask 1–2 check questions ("why can't the Orders store appear on the context diagram?"). One idea per message for beginners. Common confusions to clear early: DFD vs flowchart; external entity vs store (a person *outside* who sends/receives data vs data the system *remembers*); an employee can be an external entity if the system does not do their work for them.
+Use `references/theory.md`. Explain with one small example from the user's own domain, then ask 1–2 check questions ("why can't the Orders store appear on the context diagram?"). One idea per message for beginners. Common confusions to clear early: DFD vs flowchart; external entity vs store (a person *outside* who sends/receives data vs data the system *remembers*); an employee can be an external entity if the system does not do their work for them. When the question uses "Nível 0" or "Level 0", make the first check question ask which convention the course uses (Step 0, item 4): the two meanings differ, so the answer depends on it.
 
 ### Elicit - interview before drawing
 Use `references/questions.md`. Order: boundary → entities → events (including time-triggered ones) → outputs → stores → data contents → exceptions → (engineer mode) security.
