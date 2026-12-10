@@ -594,6 +594,15 @@ class Outputs(unittest.TestCase):
                 self.assertEqual(r.returncode, 0, r.stderr)
                 self.assertGreater(os.path.getsize(os.path.join(t, out)), 200)
 
+class MediumNames(unittest.TestCase):
+    def test_data_names_with_a_medium_word_are_not_flagged(self):
+        import dfd as _d
+        self.assertFalse(_d.is_medium("E-mail address"))
+        self.assertFalse(_d.is_medium("API key rotation notice"))
+        self.assertFalse(_d.is_medium("Адрес электронной почты"))
+        self.assertTrue(_d.is_medium("Send e-mail"))
+        self.assertTrue(_d.is_medium("Отправить по электронной почте"))
+
 class HandPositions(unittest.TestCase):
     def test_incomplete_positions_are_an_error(self):
         m = dfd.load(os.path.join(FIX, "eng_flat.json"))

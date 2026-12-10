@@ -260,7 +260,15 @@ VAGUE_PROCESS = {"process", "processar", "processing", "processamento", "handle"
                  "обработка", "обработать", "обработать данные", "управление", "работа с данными", "делать", "process data"}
 PHYSICAL = re.compile(r" (excel|spreadsheet|folha de calculo|e-?mail|whatsapp|telegram|sms|pdf|word|sql|mysql|postgres|google( sheets| forms| drive)?|"
                       r"onedrive|dropbox|ficheiro|file|papel|paper|printout|impresso|fax|telefone|phone call|api|json|csv|xml|"
-                      r"таблица excel|эксель|почта|ватсап|файл|бумаг[аи]) ")
+                      r"таблица excel|эксель|почт[аыу]|электронн\w* почт\w*|ватсап|файл|бумаг[аи]) ")
+DATA_AFTER_MEDIUM = re.compile(r"\b(address|endere[cç]o|адрес|key|chave|ключ|number|n[uú]mero|номер|name|nome|имя|id|"
+                               r"notice|aviso|уведомлени[ея]|content|conte[uú]do|содержимое|field|campo|поле|list|lista|список|"
+                               r"count|contagem|rotation|rota[cç][aã]o|ротаци[яи])\b")
+def is_medium(nm):
+    """'E-mail address', 'API key rotation notice' name data, not a tool: the medium word alone is the trigger."""
+    k = " " + phys_key(nm) + " "
+    return bool(PHYSICAL.search(k)) and not DATA_AFTER_MEDIUM.search(k)
+
 def phys_key(nm):
     return re.sub(r"\s+", " ", re.sub(r"[()\[\],;:/\\.]", " ", norm(nm))).strip()
 
@@ -442,7 +450,7 @@ def check(m):
                 if k_ == "offpage" and d["expands"] not in (None, x_) and depth(x_) > depth(d["expands"]):
                     add("error", "R15", W, f"flow '{nm}' connects to {disp_pid(x_)}, a sub-process of another process: this page "
                         f"may only reference processes at its parent's level (e.g. {disp_pid(x_.split('.')[0])}); the detail belongs on that process's own child diagram")
-            if nm and not (m.get("physical") or flat(m)) and PHYSICAL.search(" " + phys_key(nm) + " "):
+            if nm and not (m.get("physical") or flat(m)) and is_medium(nm):
                 add("info", "N09", W, f"flow '{nm}' names a medium or tool, not data: in a logical DFD name the data "
                     "(the content of the e-mail, sheet or message); keep tools for a physical DFD")
             if f.get("control") and not R["control_flows_allowed"]:
@@ -573,10 +581,10 @@ def check(m):
         if n > 1: add("error", "S06", "model", f"{n} diagrams decompose {disp_pid(P)}: one process has one child diagram; merge them")
     if not (m.get("physical") or flat(m)):
         for sid, nm in m["stores"].items():
-            if PHYSICAL.search(" " + phys_key(nm) + " "):
+            if is_medium(nm):
                 add("info", "N09", "model", f"store {sid} '{nm}' names the medium (sheet, file, database product): name the data it keeps")
         for e, nm in m["entities"].items():
-            if PHYSICAL.search(" " + phys_key(nm) + " "):
+            if is_medium(nm):
                 add("info", "N09", "model", f"entity '{nm}' names a technology: name the organisation or role behind it")
     seen_names = {}
     for e, nm in m["entities"].items():
