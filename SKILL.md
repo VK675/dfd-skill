@@ -55,7 +55,7 @@ Paths are relative to this skill's folder. The agents in `agents/` need installi
 Ask these four (`references/intake.md` U1–U4; the AI-use question U13 is part of the first) in one short message, each with a default so the user can answer "ok". Ask the rest of intake.md only when it starts to matter. **Learn mode** (a concept question such as "what is a context diagram?"): skip Step 0, answer, and at most ask how much they already know (U11).
 
 1. **Purpose (U1).** Understanding DFDs / an assignment / a real system (design review, threat model, audit, onboarding)? Graded work → **coach mode** (below): never produce the diagram the student must produce; in the same question ask whether the course allows AI help (U13).
-2. **Help level (U2).** teach / coach / review / draft. Default: coach for graded work, draft otherwise. Stay on that rung until the user moves (the help ladder in intake.md).
+2. **Help level (U2).** teach / coach / review / draft. Default: coach for graded work, draft otherwise. Stay on that rung until the user moves (the help ladder in intake.md). A vague request ("não sei por onde começar") goes to Elicit first, whatever the default: no diagram before the first block of answers.
 3. **Material (U3).** Brief, interview notes, teacher template or rubric, an old diagram, code? Read them before asking anything else.
 4. **Conventions (U4).** Language of labels; what "level 0" means; notation.
    - `context-is-0`: **Nível 0 / Level 0 = the context diagram**, Level 1 = first decomposition (Lucidchart and Miro, Portuguese pages).
@@ -76,6 +76,7 @@ Use `references/theory.md`. Explain with one small example from the user's own d
 
 ### Elicit - interview before drawing
 Use `references/questions.md`. Order: boundary → entities → events (including time-triggered ones) → outputs → stores → data contents → exceptions → (engineer mode) security.
+- A vague request, or no material at all, means Elicit before any diagram, even when the help level is draft: the first reply asks, it does not draw.
 - The first message asks the purpose (U1) as a question with its default, even when the request already suggests the answer; never state it as a fact (no "trabalho real").
 - Three to five questions per message, never more, in plain words ("who sends you information?", never "list the external entities"). The first block asks who sends information in, what data moves, and what the company keeps (stores); logistics (who drives, which vehicle) only when it changes the data; the rest waits for the next message. Ask about **data**, not screens and not step order. After each block, restate the model in a short table and ask "did I get this right?".
 - When the user does not know (fictional company), offer 2–3 realistic options labelled as examples and record the choice in an **Assumptions** list.
