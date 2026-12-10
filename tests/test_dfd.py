@@ -603,6 +603,15 @@ class MediumNames(unittest.TestCase):
         self.assertTrue(_d.is_medium("Send e-mail"))
         self.assertTrue(_d.is_medium("Отправить по электронной почте"))
 
+class StoryOrder(unittest.TestCase):
+    def test_write_then_reply_is_not_a_break(self):
+        m = {"lang": "en", "entities": {"C": "Customer"}, "stores": {"S": "Orders"}, "dictionary": {},
+             "diagrams": [{"expands": None, "processes": {"1": "Register order"}, "flows": [
+                 {"from": "C", "to": "1", "name": "Order"}, {"from": "1", "to": "S", "name": "Order"},
+                 {"from": "1", "to": "C", "name": "Receipt"}]}]}
+        problems, _, _ = dfd._replay(m, ["Order", "Receipt"], dfd.flatten(m))
+        self.assertEqual(problems, [])
+
 class HandPositions(unittest.TestCase):
     def test_incomplete_positions_are_an_error(self):
         m = dfd.load(os.path.join(FIX, "eng_flat.json"))

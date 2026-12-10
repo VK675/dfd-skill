@@ -2345,6 +2345,8 @@ def _replay(m, names, flows):
         for f in F:
             if any(same(f["from"], x) for x in at) or f["from"] in written:
                 ok = True; nxt.add(f["to"])
+                if f["to"] in m["stores"]: nxt.add(f["from"])      # the writer is still where the story is: 'write record, then reply'
+
             elif f["from"] in m["stores"] and any(same(f["to"], x) for x in at):
                 ok = True; nxt |= at
             elif f["from"] in m["entities"]:
