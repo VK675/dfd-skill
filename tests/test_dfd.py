@@ -928,6 +928,30 @@ class ReviewFixes(unittest.TestCase):
         self.assertTrue(dfd.CONTROL.search(" " + dfd.norm("Pedido si hay stock") + " "))
         self.assertFalse(dfd.CONTROL.search(" " + dfd.norm("Gestión de sistemas") + " "))   # a word that starts with "si" is not "si"
 
+class FourLevels(unittest.TestCase):
+    """A fourth page: the decomposition of process 2.1 of the library example. Balanced, drawn and read back without loss."""
+    def model(self):
+        m = dfd.load(os.path.join(EX, "biblioteca.json"))
+        m["diagrams"].append({"expands": "2.1", "processes": {"2.1.1": "Verificar cartão de leitor", "2.1.2": "Obter número de leitor"},
+                              "flows": [{"from": "LEI", "to": "2.1.1", "name": "Cartão de leitor"}, {"from": "D2", "to": "2.1.1", "name": "Dados de leitor"},
+                                        {"from": "2.1.1", "to": "2.1.2", "name": "Dados validados"}, {"from": "2.1.2", "to": "2.3", "name": "Número de leitor"}]})
+        return m
+
+    def test_fourth_level_is_balanced_against_its_parent(self):
+        m = self.model()
+        self.assertEqual([i["code"] for i in dfd.check(m) if i["severity"] in ("error", "warn")], [])
+        m["diagrams"][3]["flows"] = [f for f in m["diagrams"][3]["flows"] if f["name"] != "Número de leitor"]
+        self.assertIn("B", "".join(i["code"][0] for i in dfd.check(m) if i["severity"] == "error"))   # the child lost the parent's output
+
+    def test_fourth_level_is_drawn_and_read_back_without_loss(self):
+        m = self.model()
+        with tempfile.TemporaryDirectory() as td:
+            p = os.path.join(td, "four.drawio")
+            with open(p, "w", encoding="utf-8") as f: f.write(dfd.to_drawio(m))
+            back, _ = dfd.import_drawio([p])
+        self.assertEqual([d.get("expands") for d in back["diagrams"]], [None, "0", "2", "2.1"])
+        self.assertEqual([len(d["flows"]) for d in back["diagrams"]], [len(d["flows"]) for d in m["diagrams"]])
+
 class EvalCases(unittest.TestCase):
     """evals/<case>/ follows the layout of skill-creator's references/schemas.md. This checks the files only; the
     behaviour is graded by a model run, which is offered to the user (it is billed and uses subagents or Claude Code)."""
