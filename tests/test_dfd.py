@@ -937,6 +937,13 @@ class ReviewFixes(unittest.TestCase):
         self.assertTrue(any("Token JWT" in s for s in messages), messages)          # the flow
         self.assertTrue(any("PostgreSQL" in s for s in messages), messages)         # the store
 
+    def test_unknown_crud_letter_is_an_error_and_tables_still_run(self):
+        m = dfd.load(os.path.join(EX, "biblioteca.json"))
+        f = next(f for f in m["diagrams"][1]["flows"] if f["from"] in m["stores"] or f["to"] in m["stores"])
+        f["op"] = "Z"
+        self.assertIn(("error", "S12"), [(i["severity"], i["code"]) for i in dfd.check(m)])
+        self.assertIn("CRUD", dfd.to_tables(m))             # the matrix still renders; the bad letter is left out
+
 class FourLevels(unittest.TestCase):
     """A fourth page: the decomposition of process 2.1 of the library example. Balanced, drawn and read back without loss."""
     def model(self):

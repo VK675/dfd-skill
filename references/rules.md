@@ -11,6 +11,7 @@
 | S09 | An element is listed in two trust zones. |
 | S11 | A diagram's hand `"positions"` leave out an element it draws (the layout would stop). Add it, or delete `"positions"` for the automatic layout. |
 | S10 | The context diagram's single process is not `"0"`: its decomposition cannot be balanced. Also S06 for two context diagrams; S01 for a boundary member or `"ai"` entry that names no element. |
+| S12 | A flow's `"op"` is not C, R, U, D or W. `tables` leaves such a flow out of the CRUD matrix (it no longer crashes). |
 | S05 | One id is used for two kinds of element (entity and store, store and process...). Every element needs its own id. |
 | S06 | Two diagrams decompose the same process. One process has one child diagram. |
 | (load) | Invalid JSON is reported with line and column (and "remove // comments"); a key repeated in one object (two entities with id `DRV`) is refused, because JSON would silently keep only the last. |

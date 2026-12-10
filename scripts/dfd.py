@@ -440,6 +440,8 @@ def check(m):
             if ka is None or kb is None:
                 add("error", "S01", W, nm=nm, x=a if ka is None else b)
                 continue
+            if "op" in f and str(f["op"]).upper() not in ("C", "R", "U", "D", "W"):
+                add("error", "S12", W, nm=nm, op=f["op"])
             if a == b:
                 add("error", "R13.process" if ka == "process" else "R13.entity" if ka == "entity" else "R13.store", W, nm=nm, x=label(m, a))
             if d["expands"] is not None and d["expands"] in (a, b):
@@ -1502,7 +1504,7 @@ def to_tables(m):
                 "| " + t[5] + " | " + " | ".join(f"{s_} {m['stores'][s_]}" for s_ in stores) + " |",
                 "|---" * (len(stores) + 1) + "|"]
         for p in procs:
-            out.append(f"| {label(m, p)} | " + " | ".join("".join(sorted(ops.get((p, s_), ""), key=order.index)) for s_ in stores) + " |")
+            out.append(f"| {label(m, p)} | " + " | ".join("".join(sorted((c for c in ops.get((p, s_), "") if c in order), key=order.index)) for s_ in stores) + " |")
         empty = [s_ for s_ in stores if not any((p, s_) in ops for p in procs)]
         if empty: out.append(f"\n{t[17]}: {', '.join(empty)}")
         for s_ in stores:
