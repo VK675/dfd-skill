@@ -565,5 +565,28 @@ class Outputs(unittest.TestCase):
                 self.assertEqual(r.returncode, 0, r.stderr)
                 self.assertGreater(os.path.getsize(os.path.join(t, out)), 200)
 
+class InputChecks(unittest.TestCase):
+    """Bad input is refused with a message, never silently read as something else."""
+    def base(self, **extra):
+        f = {"from": "1", "to": "D1", "name": "Pedido", "encrypted": None}
+        f.update(extra)
+        if f.get("encrypted") is None: f.pop("encrypted")
+        return {"entities": {"C": "Cliente"}, "stores": {"D1": "Pedidos"}, "diagrams": [{"processes": {"1": "Registar"}, "flows": [f]}]}
+
+    def test_encrypted_must_be_boolean(self):
+        with self.assertRaises(SystemExit) as cm: dfd.validate(self.base(encrypted="no"), "m.json")
+        self.assertIn("true or false", str(cm.exception))
+
+    def test_numeric_ids_refused(self):
+        m = self.base(); m["diagrams"][0]["flows"][0]["from"] = 1
+        with self.assertRaises(SystemExit): dfd.validate(m, "m.json")
+
+    def test_empty_name_refused(self):
+        m = self.base(); m["entities"]["C"] = "  "
+        with self.assertRaises(SystemExit): dfd.validate(m, "m.json")
+
+    def test_valid_model_passes(self):
+        dfd.validate(self.base(encrypted=True), "m.json")
+
 if __name__ == "__main__":
     unittest.main()

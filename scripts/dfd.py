@@ -146,6 +146,13 @@ def validate(m, path):
             if isinstance(f, list) and len(f) < 2 or not isinstance(f, (list, dict)):
                 bad(f"diagram {i}: flow {f!r} must be [from, to, name] or {{\"from\": .., \"to\": .., \"name\": ..}}")
             if isinstance(f, dict) and not ("from" in f and "to" in f): bad(f"diagram {i}: flow {f!r} needs \"from\" and \"to\"")
+            ends = (f.get("from"), f.get("to")) if isinstance(f, dict) else tuple(f[:2])
+            if not all(isinstance(e_, str) for e_ in ends): bad(f"diagram {i}: flow {f!r}: ids must be text in quotes, e.g. \"1\" not 1")
+            if isinstance(f, dict) and "encrypted" in f and not isinstance(f["encrypted"], bool):
+                bad(f'flow {f!r}: "encrypted" must be true or false (JSON), not {f["encrypted"]!r}: "no" would count as encrypted')
+    for k in ("entities", "stores"):
+        for ident, nm in (m.get(k) or {}).items():
+            if not isinstance(nm, str) or not nm.strip(): bad(f'"{k}": "{ident}" needs a name')
 
 def load(path):
     try:
