@@ -254,7 +254,7 @@ class OwnMethods(unittest.TestCase):
 MUT = os.path.join(FIX, "mutations")
 EXPECT = {  # planted mistake -> the code that must report it (mutations written by the independent critic, round 1)
     "01_entity_to_entity": "R01", "02_store_to_store": "R03", "03_entity_to_store": "R02", "04_unnamed_proc_entity": "R04",
-    "05_black_hole": "R06", "06_miracle": "R05", "07_write_only_store": "R08", "08_unbalanced_child_renamed": "B01",
+    "05_black_hole": "R06", "06_miracle": "R05", "07_write_only_store": "R08", "08_unbalanced_child_renamed": "B03",
     "09_unbalanced_child_missing_output": "B01", "10_context_with_store": "R10", "11_process_noun_inventory": "N01",
     "12_process_noun_route_planner": "N01", "13_process_noun_order_management": "N01", "14_twelve_processes": "R11",
     "15_flow_named_data": "N07", "16_physical_names": "N09", "17_clock_entity": "T02", "18_grey_hole_by_dictionary": "G01",
@@ -1182,6 +1182,13 @@ class ReviewFixes(unittest.TestCase):
         msgs = [i["message"] for i in dfd.check(m) if i["code"] == "E03"]
         self.assertTrue(any("add \"data\" to this flow" in s for s in msgs), msgs)
         self.assertFalse(any("not classified at all" in s for s in msgs), msgs)
+
+    def test_a_renamed_child_flow_is_one_b03_with_the_rename_hint(self):
+        m = dfd.load(os.path.join(FIX, "inherit_child.json"))
+        m["diagrams"][1]["flows"][0]["name"] = "Purchase"           # the child's 'Order' renamed: one error, not 'missing' plus 'name differs'
+        bal = [(i["code"], i["message"]) for i in dfd.check(m) if i["code"] in ("B01", "B03")]
+        self.assertEqual([c for c, _ in bal], ["B03"], bal)
+        self.assertIn("'Order'", bal[0][1]); self.assertIn("rename", bal[0][1])
 
     def test_ambiguous_parent_flows_are_not_guessed(self):
         m = dfd.load(os.path.join(FIX, "inherit_child.json"))

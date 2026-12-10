@@ -673,6 +673,7 @@ def check(m):
         child_ext = {}
         for f in cflows:
             child_ext.setdefault((ext(f), dirn(f, cprocs)), []).append(f.get("name", ""))
+        renamed = set()                                            # (external end, direction, child flow) reported as B03.rename
         for (x, dr), pnames in parent_ext.items():
             if kind(m, d, x) == "store" and parent["expands"] is None:
                 continue                                           # already reported as R10
@@ -680,11 +681,17 @@ def check(m):
                 add("warn", "B04.in" if dr == "in" else "B04.out", W, p=disp_pid(P), x=label(m, x))
                 continue
             cnames = child_ext.get((x, dr), [])
+            pcomps_all = set().union(*(components(m, pn) for pn in pnames))
+            miss = [pn for pn in pnames if not any(norm(cn) in components(m, pn) or any(norm(b) in components(m, pn) for b in split_bundle(cn)) for cn in cnames)]
+            strays = [cn for cn in cnames if cn.strip() and norm(cn) not in pcomps_all and not all(norm(b) in pcomps_all for b in split_bundle(cn))]
+            rename = kind(m, d, x) != "store" and len(miss) == 1 and len(strays) == 1     # one parent flow lost, one stray: a rename
+            if rename: renamed.add((x, dr, strays[0]))
             for pn in pnames:
                 comps = components(m, pn)
-                if not any(norm(cn) in comps or any(norm(b) in comps for b in split_bundle(cn)) for cn in cnames):
+                if pn in miss:
                     arrow = f"{label(m,x)} -> {disp_pid(P)}" if dr == "in" else f"{disp_pid(P)} -> {label(m,x)}"
-                    add("error", "B01", W, pn=pn, arrow=arrow)
+                    if rename: add("error", "B03.rename", W, cn=strays[0], pn=pn, x=label(m, x))
+                    else: add("error", "B01", W, pn=pn, arrow=arrow)
                     continue
                 parts = [cn for cn in cnames if norm(cn) in comps and norm(cn) != norm(pn)]
                 if parts and not any(norm(cn) == norm(pn) for cn in cnames):
@@ -715,6 +722,7 @@ def check(m):
                 continue
             pcomps = set().union(*(components(m, pn) for pn in parent_ext[(x, dr)]))
             for cn in cnames:
+                if (x, dr, cn) in renamed: continue
                 if norm(cn) not in pcomps and not all(norm(b) in pcomps for b in split_bundle(cn)):
                     add("error", "B03", W, cn=cn, x=label(m, x), names=" / ".join(parent_ext[(x, dr)]))
     sev = R.get("severity") or {}
