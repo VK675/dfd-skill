@@ -18,6 +18,7 @@ Files (read only what the current step needs):
 | `references/house-rules.md`, `rules/` | make `check`/`drawio`/`import` follow a course's or team's own conventions (`--rules file.json`) |
 | `references/questions.md` | interviewing about the *system* before drawing; validating a draft |
 | `references/visual.md` | readability rules and the layout workflow (`layout`, `metrics`, `dfd-viewer`) |
+| `references/data-modelling.md` | the stores → dictionary → E-R / relational chain: procedure, checks, sources (DFD assignments that ask for an E-R model) |
 | `references/approaches.md` | the skill's own methods: field ledger (G01), `lineage`, `stories`, round-trip `diff`, layout search, help ladder, boundary tests |
 | `references/industry.md` | engineer mode: threat modeling, trust boundaries, compliance, keeping DFDs alive |
 | `references/engineer-mode.md` | engineer mode steps and the audit against an implementation (moved out of this file) |
