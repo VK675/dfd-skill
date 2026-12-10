@@ -1176,6 +1176,13 @@ class ReviewFixes(unittest.TestCase):
         txt = dfd.to_stride(dfd.load(os.path.join(FIX, "inherit_child.json")))
         self.assertIn("Order [PII · HTTP · plaintext]", txt)
 
+    def test_a_child_flow_without_a_class_is_told_what_to_do(self):
+        m = dfd.load(os.path.join(FIX, "inherit_child.json"))
+        m["diagrams"][0]["flows"].append({"from": "CLI", "to": "0", "name": "Order"})   # a second 'Order': the child cannot tell which it refines
+        msgs = [i["message"] for i in dfd.check(m) if i["code"] == "E03"]
+        self.assertTrue(any("add \"data\" to this flow" in s for s in msgs), msgs)
+        self.assertFalse(any("not classified at all" in s for s in msgs), msgs)
+
     def test_ambiguous_parent_flows_are_not_guessed(self):
         m = dfd.load(os.path.join(FIX, "inherit_child.json"))
         m["diagrams"][0]["flows"].append({"from": "CLI", "to": "0", "name": "Purchase", "protocol": "HTTPS", "auth": "session"})
