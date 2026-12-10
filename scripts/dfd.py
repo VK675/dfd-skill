@@ -2287,12 +2287,12 @@ def _metrics_for(m, di, pos):
 
 def layout_rank(met, pos):
     """Lexicographic: zone intruders, entities inside the page, crossings, lines through shapes, labels on shapes,
-    label overlaps, copies used, then labels on other lines and the longest flow (visual.md ranking)."""
+    label overlaps, copies used, then labels on other lines, detached labels and the longest flow (visual.md ranking)."""
     if met is None: return (9e9,)
     copies = sum(1 for x in (pos or {}) if "#" in x)
     return (met.get("zone_intruders", 0) + met.get("flows_through_zones", 0), met.get("entities_inside", 0),
             met["crossings"], met["lines_through_shapes"], met["labels_on_shapes"], met["label_overlaps"],
-            copies, met["labels_on_other_lines"] + met["longest_flow"] / 400)
+            copies, met["labels_on_other_lines"], met.get("labels_detached", 0), met["longest_flow"] / 400)
 
 def _arrange_job(args):
     m, di, copies, iters, seed = args
