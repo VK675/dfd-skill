@@ -1873,7 +1873,7 @@ def import_drawio(paths, notation=None):
     for p in paths:
         for name, gm in read_pages(p):
             pages.append((f"{p.split('/')[-1]}:{name}", gm))
-    for pi, (pname, gm) in enumerate(pages):
+    for pname, gm in pages:
         cells = {}
         for c in gm.iter("mxCell"):
             k_ = c.get("id")
@@ -1965,6 +1965,9 @@ def import_drawio(paths, notation=None):
                     verts[cid] = ("process", v)
                     notes.append(f"{pname}: rounded box '{re.sub(chr(10), ' ', v)}' sits between processes or entities, so it was read as a "
                                  "process without a number: number it (1.0, 2.0...), or draw entities as plain boxes")
+        if not any(k_ in ("process", "entity", "store", "offpage") for k_, _ in verts.values()):
+            notes.append(("import.skipped", {"pg": pname}))   # a page of text only (a note, a title) is not a diagram
+            continue
         d = {"expands": None, "processes": {}, "flows": [], "page": pname}
         if not re.match(r"(?i)^(page|p[aá]gina)-?\s*\d+$", pname.split(":")[-1]): d["title"] = pname.split(":")[-1]
         idmap = {}
@@ -2027,7 +2030,7 @@ def import_drawio(paths, notation=None):
                     eid = want if want and want not in m["entities"] and want not in m["stores"] else "E" + str(len(m["entities"]) + 1)
                     ent_by_name[key] = eid; m["entities"][eid] = v1
                 idmap[cid] = ent_by_name[key]
-        if len(d["processes"]) == 1 and pi == 0 and "0" not in d["processes"] and not meta_found.get("profile"):
+        if len(d["processes"]) == 1 and not m["diagrams"] and "0" not in d["processes"] and not meta_found.get("profile"):   # first page read (skipped pages do not count)
             (old, nm), = d["processes"].items()
             d["processes"] = {"0": nm}; idmap = {k: ("0" if v == old else v) for k, v in idmap.items()}
         if list(d["processes"]) == ["0"]:
@@ -2149,6 +2152,7 @@ def import_drawio(paths, notation=None):
     if gane_votes > 0: m["notation"] = "gane-sarson"
     if notation: m["notation"] = notation                 # the user's choice beats detection
     m.update({k: v for k, v in meta_found.items() if v})   # written by dfd.py: exact values beat detection
+    notes = [n if isinstance(n, str) else msg(n[0], lang_, **n[1]) for n in notes]   # (key, values) notes are worded in the drawing's language
     return m, notes
 
 

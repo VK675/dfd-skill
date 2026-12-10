@@ -183,6 +183,7 @@ MSG = {
     "METRIC.lab_lab": {"en": "label overlaps: {flows}", "ru": "подписи налезают друг на друга: {flows}", "pt": "etiquetas sobrepostas: {flows}"},
     "METRIC.lab_line": {"en": "labels on other lines: {flows}", "ru": "подписи на чужих линиях: {flows}", "pt": "etiquetas sobre linhas de outros fluxos: {flows}"},
     "METRIC.detached": {"en": "detached labels: {flows}", "ru": "подписи далеко от своей линии: {flows}", "pt": "etiquetas afastadas da sua linha: {flows}"},
+    "import.skipped": {"en": "{pg}: no process, entity or store on this page (text only?): skipped, not read as a diagram", "ru": "{pg}: на странице нет процесса, сущности или хранилища (только текст?): пропущена, не прочитана как диаграмма", "pt": "{pg}: a página não tem processo, entidade nem depósito (só texto?): ignorada, não é lida como diagrama"},
 }
 KIND = {"en": {"entity": "an entity", "store": "a store", "process": "a process"},
         "ru": {"entity": "сущность", "store": "хранилище", "process": "процесс"},

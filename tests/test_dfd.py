@@ -949,6 +949,25 @@ class ReviewFixes(unittest.TestCase):
             self.assertTrue(dfd.looks_like_verb(name, "en"), name)
         for name in ("Order management", "Route planner", "Fee calculation"):
             self.assertFalse(dfd.looks_like_verb(name, "en"), name)
+    def test_page_with_only_text_is_skipped_not_read_as_a_decomposition_of_0(self):
+        src = dfd.load(os.path.join(EX, "biblioteca.json"))
+        notas = ('<diagram id="notas" name="Notas"><mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>'
+                 '<mxCell id="t" value="Notas: rever os prazos" style="text;html=1;" vertex="1" parent="1">'
+                 '<mxGeometry x="40" y="40" width="200" height="30" as="geometry"/></mxCell></root></mxGraphModel></diagram>')
+        def read(xml):
+            with tempfile.NamedTemporaryFile("w", suffix=".drawio", delete=False, encoding="utf-8") as f:
+                f.write(xml); path = f.name
+            try:
+                return dfd.import_drawio([path])
+            finally:
+                os.unlink(path)
+        drawn = dfd.to_drawio(src)
+        base, _ = read(drawn)
+        back, notes = read(drawn.replace("<diagram ", notas + "<diagram ", 1))     # the text page comes first
+        self.assertEqual([{k: v for k, v in d.items() if k != "page"} for d in back["diagrams"]],
+                         [{k: v for k, v in d.items() if k != "page"} for d in base["diagrams"]])
+        self.assertTrue(any("Notas" in n for n in notes), notes)
+        self.assertFalse([i for i in dfd.check(back) if i["code"] == "S06"])
 
     def test_process_limit_message_states_the_working_range(self):
         for lang in ("en", "pt", "ru"):
