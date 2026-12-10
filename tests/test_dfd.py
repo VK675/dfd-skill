@@ -972,6 +972,26 @@ class ReviewFixes(unittest.TestCase):
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertNotIn("check errors", r.stderr)
 
+    def test_metrics_names_the_flow_that_crosses_a_shape(self):
+        path = os.path.join(EX, "webshop.json")
+        with open(path, encoding="utf-8") as fh: raw = json.load(fh)
+        page = raw["diagrams"][1]; pos = page["positions"]
+        def length(f): return abs(pos[f["from"]][0] - pos[f["to"]][0]) + abs(pos[f["from"]][1] - pos[f["to"]][1])
+        f = max(page["flows"], key=length)                                  # the longest drawn flow
+        mid = [(pos[f["from"]][0] + pos[f["to"]][0]) // 2, (pos[f["from"]][1] + pos[f["to"]][1]) // 2]
+        blocker = next(x for x in pos if x not in (f["from"], f["to"]))
+        pos[blocker] = [mid[0] - 100, mid[1] - 100, 200, 200]               # a shape now sits on the middle of that line
+        with tempfile.TemporaryDirectory() as t:
+            model = os.path.join(t, "m.json")
+            with open(model, "w", encoding="utf-8") as fh: json.dump(raw, fh, ensure_ascii=False)
+            r = subprocess.run([sys.executable, "-B", os.path.join(ROOT, "scripts", "dfd.py"), "metrics", model],
+                               capture_output=True, text=True, timeout=300)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        dfd.apply_rules(dfd.load(path))                                     # the numbering the command uses (1 -> 1.0)
+        want = f"'{f['name']}' {dfd.disp_pid(f['from'])} -> {dfd.disp_pid(f['to'])}"
+        self.assertIn("lines through shapes: " + want, r.stdout)
+        self.assertIn('"lines_through_shapes": ', r.stdout)                 # the JSON line is still printed
+
     def test_check_strict_fails_on_warnings_too(self):
         fix = os.path.join(HERE, "fixtures", "mutations")
         def exit_code(name, *flags):

@@ -978,9 +978,8 @@ def page_geometry(m, d, pos, flows):
         if not changed: break
     return edges
 
-def page_metrics(edges, pos):
-    """Readability numbers for one page (research/05, 07): lower is better except min_angle."""
-    shapes = {x: (b_[0] + 3, b_[1] + 3, b_[0] + b_[2] - 3, b_[1] + b_[3] - 3) for x, b_ in pos.items()}
+def page_metrics(edges, pos, P):
+    """Readability numbers for one page (research/05, 07): lower is better except min_angle. P = page_problems(edges, pos)."""
     crossings, angles = 0, []
     for i, e in enumerate(edges):
         for o in edges[i + 1:]:
@@ -989,25 +988,43 @@ def page_metrics(edges, pos):
                 crossings += 1
                 cosang = abs(e["u"][0] * o["u"][0] + e["u"][1] * o["u"][1])
                 angles.append(round(math.degrees(math.acos(min(1, cosang)))))
-    through = sum(1 for e in edges for x, sb in shapes.items() if x not in (e["a"], e["b"]) and _seg_box(e["p0"], e["p1"], sb))
-    lab_lab = sum(1 for i, e in enumerate(edges) for o in edges[i + 1:] if _box_overlap(e["lab"]["box"], o["lab"]["box"]) > 20)
     lab_shape = sum(1 for e in edges for x in pos if e["_shape_overlap"](e["lab"]["box"], x) > 20)
-    lab_line = sum(1 for e in edges for o in edges if o is not e and _seg_box(o["p0"], o["p1"], e["lab"]["box"]))
     lengths = [math.hypot(e["p1"][0] - e["p0"][0], e["p1"][1] - e["p0"][1]) for e in edges]
     mean = sum(lengths) / len(lengths) if lengths else 0
     cv = (sum((l - mean) ** 2 for l in lengths) / len(lengths)) ** 0.5 / mean if mean else 0
-    # attachment: the gap between each label box and its own arrow (0 = the box sits on the arrow); a label is
-    # detached when that gap is large, or when another arrow is as close (the reader cannot tell whose label it is)
-    gaps = [_dist_box_seg(e["lab"]["box"], e["p0"], e["p1"]) for e in edges]
-    detached = sum(1 for i, e in enumerate(edges) if gaps[i] > ATTACH_GAP or
-                   any(_dist_box_seg(e["lab"]["box"], o["p0"], o["p1"]) < gaps[i] + ATTACH_GAP for o in edges if o is not e))
-    dists = [_dist_seg(e["lab"]["c"], e["p0"], e["p1"]) for e in edges]     # label centre to its arrow (informative only)
+    dists =[_dist_seg(e["lab"]["c"], e["p0"], e["p1"]) for e in edges]     # label centre to its arrow (informative only)
     return {"flows": len(edges), "crossings": crossings, "min_crossing_angle": min(angles) if angles else None,
-            "lines_through_shapes": through, "label_overlaps": lab_lab, "labels_on_shapes": lab_shape,
-            "labels_on_other_lines": lab_line, "labels_detached": detached, "label_gap_max": round(max(gaps), 1) if gaps else 0,
+            "lines_through_shapes": len(P["through"]), "label_overlaps": len(P["lab_lab"]), "labels_on_shapes": lab_shape,
+            "labels_on_other_lines": len(P["lab_line"]), "labels_detached": len(P["detached"]),
+            "label_gap_max": round(max(P["gaps"]), 1) if P["gaps"] else 0,
             "length_cv": round(cv, 2), "longest_flow": round(max(lengths or [0])),
             "label_dist_mean": round(sum(dists) / len(dists), 1) if dists else 0,
             "label_dist_max": round(max(dists), 1) if dists else 0}
+
+def page_problems(edges, pos):
+    """The lines and labels that page_metrics counts: (edge, shape) for a line through a shape, (label edge, line edge)
+    for a label overlap or a label on another line, the edge for a detached label, and each label's gap to its own arrow."""
+    shapes = {x: (b_[0] + 3, b_[1] + 3, b_[0] + b_[2] - 3, b_[1] + b_[3] - 3) for x, b_ in pos.items()}
+    # attachment: the gap between each label box and its own arrow (0 = the box sits on the arrow); a label is
+    # detached when that gap is large, or when another arrow is as close (the reader cannot tell whose label it is)
+    gaps = [_dist_box_seg(e["lab"]["box"], e["p0"], e["p1"]) for e in edges]
+    return {"gaps": gaps,
+            "through": [(e, x) for e in edges for x, sb in shapes.items() if x not in (e["a"], e["b"]) and _seg_box(e["p0"], e["p1"], sb)],
+            "lab_lab": [(e, o) for i, e in enumerate(edges) for o in edges[i + 1:] if _box_overlap(e["lab"]["box"], o["lab"]["box"]) > 20],
+            "lab_line": [(e, o) for e in edges for o in edges if o is not e and _seg_box(o["p0"], o["p1"], e["lab"]["box"])],
+            "detached": [e for i, e in enumerate(edges) if gaps[i] > ATTACH_GAP or
+                         any(_dist_box_seg(e["lab"]["box"], o["p0"], o["p1"]) < gaps[i] + ATTACH_GAP for o in edges if o is not e)]}
+
+def metric_flows(P):
+    """page_problems as text for the metrics command: "'name' from -> to" per flow, two of them for a label overlap."""
+    def item(e):
+        f = e["flow"]
+        return f"'{f.get('name') or ''}' {disp_pid(f['from'])} -> {disp_pid(f['to'])}"
+    def uniq(xs): return list(dict.fromkeys(xs))
+    return {"through": uniq(item(e) for e, _ in P["through"]),
+            "lab_lab": uniq(item(e) + " / " + item(o) for e, o in P["lab_lab"]),
+            "lab_line": uniq(item(e) for e, _ in P["lab_line"]),
+            "detached": uniq(item(e) for e in P["detached"])}
 
 # ----------------------------------------------------------------- draw.io output
 
@@ -1392,7 +1409,9 @@ def to_drawio(m):
                              f'<mxPoint x="{px + gs_div:.0f}" y="{py + h:.0f}" as="targetPoint"/></mxGeometry></mxCell>')
         if True:                                        # every page: exact ports + placed labels
             geo = page_geometry(m, d, pos, flows)
-            d["_metrics"] = page_metrics(geo, pos)
+            P = page_problems(geo, pos)
+            d["_metrics"] = page_metrics(geo, pos, P)
+            d["_metric_flows"] = metric_flows(P)
             if m.get("boundaries"):
                 d["_metrics"]["zone_intruders"] = intruders
                 def _through(e, zn, r):                    # passes through a zone none of its ends belongs to
@@ -2897,9 +2916,12 @@ def main():
         if check_note(m, a.strict): sys.exit(1)
     if a.cmd == "metrics":
         to_drawio(m)
+        lang = (m.get("rules") or {}).get("report_lang") or m.get("lang", "en")
         for d in m["diagrams"]:
             if "_metrics" in d:
                 print(diagram_title(m, d)); print("  " + json.dumps(d["_metrics"], ensure_ascii=False))
+                for k in ("through", "lab_lab", "lab_line", "detached"):
+                    if d["_metric_flows"][k]: print("  " + msg("METRIC." + k, lang, flows="; ".join(d["_metric_flows"][k])))
         print("Targets: zone_intruders 0, crossings 0 (else angle near 90), lines_through_shapes 0, label_overlaps 0, labels_on_shapes 0, "
               "labels_on_other_lines 0, labels_detached 0 (a label must sit on its own arrow). See references/visual.md")
         return
