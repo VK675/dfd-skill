@@ -1815,6 +1815,16 @@ def guess_label_lang(labels):
     best = max(votes, key=lambda k: (votes[k], k == "en"))          # ties go to en, the default
     return best, votes[best]
 
+def page_parent(processes):
+    """The process that a decomposition page expands, from the numbers of its processes: the common prefix of its
+    dotted numbers (3.1, 3.2 -> 3). An undotted number next to dotted ones is a reference to a process of another
+    page, so it does not count. Without dotted numbers the page is a decomposition of 0; numbers that do not
+    agree (2.1 and 3.1 on one page) also fall back to 0, which the checker then reports."""
+    nums = [p for p in processes if not p.startswith("?")]
+    dotted = [p for p in nums if "." in p]
+    parents = {p.rsplit(".", 1)[0] for p in dotted} if dotted else {"0"}
+    return parents.pop() if len(parents) == 1 else "0"
+
 def import_drawio(paths, notation=None):
     notes = []
     m = {"system": "", "lang": "pt", "levels": "context-is-0", "notation": "yourdon",
@@ -1865,7 +1875,10 @@ def import_drawio(paths, notation=None):
                 k = classify(c.get("style"), val, notation == "gane-sarson")
                 own_k = style_val(c.get("style"), "dfdKind")
                 if own_k in ("process", "entity", "store") and k not in ("zone", "group"): k = own_k   # written by dfd.py
-                if own_k == "offpage": k = "process"
+                # a box written by dfd.py as an off-page reference is a reference to a process drawn on another page:
+                # it is not one of this page's own processes (counting it made the page look like a child of 0)
+                if own_k == "offpage" and style_val(c.get("style"), "dfdId"): k = "offpage"
+                elif own_k == "offpage": k = "process"
                 if k == "process" and TERMINATOR.match(val) and not PID.match(val) and not own_k:
                     notes.append(f"{pname}: '{re.sub(chr(10), ' ', val)}' is a start/end terminator (flowchart style): a DFD has no start or end; "
                                  "remove it and keep the flows")
@@ -1965,6 +1978,8 @@ def import_drawio(paths, notation=None):
                     sid = sid or (style_val(cells[cid].get("style"), "dfdId") or "").split("#")[0] or f"D{len(m['stores'])+1}"
                     store_by_name[key] = sid; m["stores"][sid] = nm
                 idmap[cid] = store_by_name[key]
+            elif k == "offpage":                                   # reference to a process of another page: keep its id
+                idmap[cid] = (style_val(cells[cid].get("style"), "dfdId") or "").split("#")[0]
             else:
                 v1 = re.sub(r"\s*[*~]+$", "", v1)                   # 'Cliente *' = duplicated entity
                 key = norm(v1)
@@ -1981,9 +1996,7 @@ def import_drawio(paths, notation=None):
         if list(d["processes"]) == ["0"]:
             m["system"] = d["processes"]["0"]
         else:
-            nums = [p for p in d["processes"] if not p.startswith("?")]
-            parents = {p.rsplit(".", 1)[0] if "." in p else "0" for p in nums}
-            d["expands"] = parents.pop() if len(parents) == 1 else "0"
+            d["expands"] = page_parent(d["processes"])
         used_texts = set()
         def center(cid):
             x, y, w, h = geo.get(cid, (0, 0, 0, 0)); return x + w / 2, y + h / 2

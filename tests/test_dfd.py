@@ -786,6 +786,41 @@ class LabelDistance(unittest.TestCase):
         self.assertEqual(ctx["labels_detached"], 0)
         self.assertEqual(ctx["label_overlaps"], 0)
 
+class OffPageReference(unittest.TestCase):
+    """A decomposition page may refer to a process drawn on another page (an off-page box). That reference is not one
+    of the page's own processes: it used to make a page under process 3 look like a child of 0 (false errors R12, R06,
+    S06, B01 when an assistant drew the Padaria model)."""
+    def test_page_parent_ignores_undotted_references(self):
+        self.assertEqual(dfd.page_parent(["3.1", "3.2", "4"]), "3")
+        self.assertEqual(dfd.page_parent(["1", "2", "3"]), "0")
+        self.assertEqual(dfd.page_parent(["2.1", "3.1"]), "0")
+
+    def test_off_page_reference_keeps_the_parent_through_a_round_trip(self):
+        F = lambda a, b, n: {"from": a, "to": b, "name": n}     # dict flows, as dfd.load produces them
+        m = {"system": "Shop", "lang": "en", "levels": "neutral", "notation": "yourdon",
+             "entities": {"CLI": "Customer"}, "stores": {"D1": "Orders"},
+             "dictionary": {"Order": "Id + Items", "Receipt": "Id + Total", "Items": "Item + Quantity"},
+             "diagrams": [
+                 {"expands": None, "processes": {"0": "Shop"},
+                  "flows": [F("CLI", "0", "Order"), F("0", "CLI", "Receipt")]},
+                 {"expands": "0", "processes": {"1": "Take order", "2": "Pack", "3": "Ship", "4": "Invoice"},
+                  "flows": [F("CLI", "1", "Order"), F("1", "D1", "Order"), F("2", "3", "Items"),
+                            F("3", "4", "Items"), F("4", "CLI", "Receipt")]},
+                 {"expands": "3", "processes": {"3.1": "Label", "3.2": "Hand over"},
+                  "flows": [F("CLI", "3.1", "Order"), F("3.1", "3.2", "Items"), F("3.2", "4", "Items")]}]}
+        xml = dfd.to_drawio(m)
+        with tempfile.NamedTemporaryFile("w", suffix=".drawio", delete=False, encoding="utf-8") as f:
+            f.write(xml); path = f.name
+        try:
+            back, _ = dfd.import_drawio([path])
+        finally:
+            os.unlink(path)
+        page = back["diagrams"][2]
+        self.assertEqual(page["expands"], "3")
+        self.assertEqual(sorted(page["processes"]), ["3.1", "3.2"])
+        ends = {(f[0], f[1]) if isinstance(f, list) else (f["from"], f["to"]) for f in page["flows"]}
+        self.assertIn(("3.2", "4"), ends)                  # the reference itself survives the round trip
+
 class EvalCases(unittest.TestCase):
     """evals/<case>/ follows the layout of skill-creator's references/schemas.md. This checks the files only; the
     behaviour is graded by a model run, which is offered to the user (it is billed and uses subagents or Claude Code)."""
