@@ -29,7 +29,8 @@ Files (read only what the current step needs):
 | `references/rules.md` | reviewing: every rule code the checker prints, plus the checks only a human can do |
 | `references/intake.md` | Step 0 and checkpoints: questions about the *job* (purpose, help level, conventions, deliverable) |
 | `references/house-rules.md`, `rules/` | make `check`/`drawio`/`import` follow a course's or team's own conventions (`--rules file.json`) |
-| `references/questions.md` | interviewing about the *system* before drawing; validating a draft |
+| `references/questions.md` | interviewing about the *system* before drawing (question bank, interview method, validating a draft) |
+| `references/review.md` | reviewing an existing DFD: where the model comes from (.drawio, image, text), teacher grading, comparing versions, brief coverage, the report |
 | `references/visual.md` | readability rules, the layout workflow for dense pages, the context page and label placement |
 | `references/data-modelling.md` | the stores → dictionary → E-R / relational chain: procedure, checks, sources (DFD assignments that ask for an E-R model) |
 | `references/approaches.md` | the skill's own methods: field ledger (G01), `lineage`, `stories`, round-trip `diff`, layout search, help ladder, boundary tests |
@@ -73,17 +74,10 @@ Use `references/theory.md`. Explain with one small example from the user's own d
 
 ### Elicit - interview before drawing
 Use `references/questions.md`. Order: boundary → entities → events (including time-triggered ones) → outputs → stores → data contents → exceptions → (engineer mode) security.
-- 3–5 questions per message, plain words ("who sends you information?", never "list the external entities").
-- Ask about **data**, not screens and not step order.
-- After each block, restate the model so far in a short table and ask "did I get this right?".
-- When the user does not know (fictional company), offer 2–3 realistic options labelled as examples, record the choice in an **Assumptions** list.
-- Ask for real artefacts first (receipt, form, message, spreadsheet, report): each is an output or a store with its fields (`approaches.md` §9).
-- Collect 3–6 **stories** in the user's words: one per main event, at least one exception and one time-triggered case. They become `"stories"` in the model and are replayed against every draft (`dfd.py stories`).
-- Build the **event list** (event | type external/temporal | trigger data | response = process | outputs | stores). Each event response becomes a level-1 process; group if more than ~9.
-- **Time-triggered events** (daily list, reminder 2 days before, monthly report): no "Clock" entity in Yourdon/Gane–Sarson. The process reads the stores it needs; the trigger is written in the event list (`dfd.py check` notes such processes as T01 so you remember to).
-- **Business rules** (max 20 per class, cancel up to 2 h before, 3 no-shows → block) are not flows. They go into the minispec of the process that applies them; the DFD only shows the data the rule needs (bookings, class capacity) and the outcome (refusal notice).
-- Draft the context diagram early and refine it, unless the job is coach mode (graded work): there, the student drafts and you ask. Beginners correct a draft faster than they answer a long questionnaire.
-- For practice, the user can interview a simulated employee: spawn the `dfd-stakeholder` agent with the case brief (only if the user wants that).
+- 3–5 questions per message, in plain words ("who sends you information?", never "list the external entities"). Ask about **data**, not screens and not step order. After each block, restate the model in a short table and ask "did I get this right?".
+- When the user does not know (fictional company), offer 2–3 realistic options labelled as examples and record the choice in an **Assumptions** list.
+- Collect 3–6 **stories** in the user's words: one per main event, at least one exception and one time-triggered case. They become `"stories"` and are replayed against every draft (`dfd.py stories`). Build the **event list** (event | external or temporal | trigger data | response = process | outputs | stores).
+- The method details (artefacts first, time-triggered events, business rules, drafting early, the simulated stakeholder) are in `references/questions.md`, section Interview method.
 
 ### Build - produce the diagrams
 1. **Model.** Write the model JSON (`references/model-format.md`): entities, stores, data dictionary, one diagram per level with explicit flows, and the user's `"stories"`. Course conventions: `"rules"` or `--rules file.json` (`references/house-rules.md`).
@@ -97,17 +91,7 @@ Use `references/questions.md`. Order: boundary → entities → events (includin
 7. **Deliver** with: the data dictionary, the event list, the CRUD matrix (`python3 scripts/dfd.py tables model.json -o tables.md` drafts all three: fill every `?`, confirm event types and C/U/D), the assumptions, and a short "how to read it" paragraph per level (one sentence per flow if the course template asks for it). Page titles follow `levels`; to match a course's own wording exactly, set `"title"` on a diagram.
 
 ### Review - check an existing DFD
-- **.drawio file:** `python3 scripts/dfd.py import file.drawio [level1.drawio ...] --check -o model.json`. The import notes catch drawing problems the rules cannot: arrows not attached to shapes, labels that are loose text boxes instead of arrow labels, two-headed arrows, flowchart diamonds, unnumbered processes. Shapes are classified by style (ellipse/rounded = process, partialRectangle/cylinder = store, other boxes = entity): confirm the classification with the user if the notation is unusual.
-- **Image or PDF:** read it, transcribe into the model JSON yourself (say what you read), then run `check`.
-- **Text/table description:** same, transcribe then check.
-- Then the human pass (`references/rules.md` H-checks) and the walkthrough questions (`references/questions.md` §Validation). If the brief or interviews give cases, write them as `"stories"` and run `dfd.py stories`; for an output whose content looks wrong, `dfd.py lineage` shows where each field would have to come from.
-- **Teacher with many files:** `python3 scripts/dfd.py grade *.drawio -o reports/ --rules course.json [--reference teacher.json]` writes one report per student (top problems first, then the rest, then drawing notes) and `_class.md` with the most common problems. Read a few reports before sending: the checker's limits (section H of rules.md) still apply.
-- Comparing versions, or a student's model with a reference answer: `dfd.py diff old.json new.json` (matches by names, so ids may differ).
-- **Brief coverage:** list the events, outputs and nouns the brief / interviews mention and tick each against the diagram; then the reverse: every flow and process should trace back to a source line. Missing items are gaps; untraceable ones are scope creep (ask, do not delete).
-- A .drawio written by `dfd.py` itself has no drawing notes by construction: judge only content.
-- Report: most serious first; for each problem say *where*, *why it is wrong* (the reason, not just the rule) and *one way to fix it*. Point to the user's own sources (interview answers, brief) when a flow or entity contradicts them; quote them in their original language. In coach mode use the coach reply format below instead.
-- Spelling and accents: one summary line at most. Content first.
-- Optional fresh eyes: the `dfd-critic` agent, for a final review before submission or a design review. It starts cold and costs tokens: say why before spawning it.
+Follow `references/review.md`. A .drawio goes through `dfd.py import file.drawio --check -o model.json` (the import notes catch drawing problems the rules cannot); an image or a text description is transcribed into the model first, saying what you read. Then `check`, the human pass, the brief coverage and the report: most serious problem first, each with *where*, *why it is wrong* and *one way to fix it*. In coach mode use the coach reply format below instead.
 
 ### Audit against an implementation (code, a website, an API)
 Read `references/engineer-mode.md` (section Audit): per external role, compare what the system really takes in and sends out with the context diagram; coach mode: boundary flows only.
