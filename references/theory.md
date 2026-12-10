@@ -26,7 +26,7 @@ SSADM: processes are boxes with id + location strip, stores D# (computer) / M# (
 
 - Number = parent number + `.k`. Numbers identify; they do **not** mean order.
 - **Stop decomposing** when a process is a functional primitive: one clear transformation describable in about one page of structured English (a minispec). Practical depth: school work 2–3 levels. One 2011 EMC article (via InfoQ) says level 1 is usually enough; on level 3 it says: "We haven't needed to decompose to level 3".
-- **3–9 processes** per diagram (7±2). Fewer than 3: the split adds nothing. More than 9: an intermediate level is missing; group related processes.
+- **3–9 processes** per diagram (the working range). Fewer than 3: the split adds nothing. More than 9: an intermediate level is missing; group related processes.
 - Depth can be uneven: only complex processes get their own child diagram.
 
 ## 3. Rules, with the reason

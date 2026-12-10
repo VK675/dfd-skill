@@ -7,7 +7,7 @@ Textbooks disagree on details and every course picks its own. SKILL.md says the 
 | `stores_on_context` | false | Some courses allow stores on the context diagram. true turns R10 off. |
 | `name_store_flows` | false | Kozar and some teachers name *every* flow. true makes an unnamed flow to/from a store an error (R04). |
 | `numbering` | "1.0" | How first-level processes are shown: "1.0" (DeMarco/Yourdon style), "1" (Gane–Sarson, many tools), "P1". Ids in the model stay 1, 2, 2.1. |
-| `max_processes` | 9 | R11 limit per diagram (7±2; some teachers say 7). |
+| `max_processes` | 9 | R11 limit per diagram (the 3–9 working range; some teachers say 7). |
 | `verbs_required` | true | false turns the verb heuristic N01 off (component names in engineer diagrams). |
 | `severity` | {} | Per code: "error", "warn", "info" or "off". Example: `{"N01": "warn", "G01": "off"}`. Codes: `rules.md`. |
 | `control_flows_allowed` | false | Dennis/Wixom/Roth-style dashed control flows. true: flows marked `"control": true` are drawn dashed and N08/N10 are not raised for them. |

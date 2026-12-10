@@ -10,7 +10,7 @@ Evidence-ranked rules for layout and style. Raw research: `research/05-perceptio
 4. **Consistent flow direction**: left→right / top→bottom (Purchase 2002 [V]; SSW, Nulab, Kozar [V]). This is a soft rule; alignment beats it when they conflict.
 5. **Crossing angle**: if a crossing cannot be avoided, it should be near 90°. Shallow crossings make the eye go back and forth (Huang 2008 [V]).
 6. **Labels**: horizontal, readable, on or right beside their own flow, never on a shape, another label or another line (Purchase 2002 [V] for horizontal text; the rest [SYN]).
-7. **Element size**: about 7±2 processes per diagram, and split into a lower level beyond that (Moody complexity management [V]; Visual Paradigm, Azure "layer, don't overload" [V]).
+7. **Element size**: about 3–9 processes per diagram (this skill's working range; Visual Paradigm gives 7±2 [S]), and split into a lower level beyond that (Moody complexity management [V]; Azure "layer, don't overload" [V]).
 
 ## How the skill applies them
 
