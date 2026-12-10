@@ -761,6 +761,7 @@ def print_report(m, issues):
 # ----------------------------------------------------------------- geometry of lower-level pages (ports + labels)
 
 LABEL_FONT = 12
+LABEL_HUG = 0.35        # side labels may overlap their own arrow by this share of the label height (centre ~9 px from arrow, not ~21-28)
 
 def label_size(text):
     lines = text.split("\n")
@@ -911,7 +912,9 @@ def page_geometry(m, d, pos, flows):
             ts = [0, -0.15, 0.15, -0.3, 0.3, -0.5, 0.5]
         for t in ts:
             cx_, cy_ = x0 + (x1 - x0) * (t + 1) / 2, y0 + (y1 - y0) * (t + 1) / 2
-            for side, (ox, oy) in (("on", (0, 0)), ("left", (nx * ext, ny * ext)), ("right", (-nx * ext, -ny * ext))):
+            hug = ext - 3 - LABEL_HUG * h                   # box edge slightly over its own arrow, centre nearer to it
+            for side, (ox, oy) in (("on", (0, 0)), ("left", (nx * ext, ny * ext)), ("right", (-nx * ext, -ny * ext)),
+                                   ("hug-left", (nx * hug, ny * hug)), ("hug-right", (-nx * hug, -ny * hug))):
                 c = (cx_ + ox, cy_ + oy)
                 out.append({"t": t, "off": (ox, oy), "box": (c[0] - w / 2, c[1] - h / 2, c[0] + w / 2, c[1] + h / 2),
                             "c": c, "side": side})
@@ -929,7 +932,7 @@ def page_geometry(m, d, pos, flows):
         own = _dist_seg(cand["c"], e["p0"], e["p1"])
         nearest_other = min((_dist_seg(cand["c"], o["p0"], o["p1"]) for o in edges if o is not e), default=1e9)
         if nearest_other < own: c += 300                       # label would read as another flow's
-        c += abs(cand["t"]) * 18 + (0 if cand["side"] == "on" else 6)
+        c += abs(cand["t"]) * 18 + {"on": 0, "hug-left": 4, "hug-right": 4}.get(cand["side"], 6)
         return c
     for e in edges: e["cands"] = candidates(e)
     for e in edges: e["_shape_overlap"] = shape_overlap
@@ -963,9 +966,13 @@ def page_metrics(edges, pos):
     lengths = [math.hypot(e["p1"][0] - e["p0"][0], e["p1"][1] - e["p0"][1]) for e in edges]
     mean = sum(lengths) / len(lengths) if lengths else 0
     cv = (sum((l - mean) ** 2 for l in lengths) / len(lengths)) ** 0.5 / mean if mean else 0
+    # label distance: from the centre of each label to its own arrow (0 = the label sits on the arrow)
+    dists = [_dist_seg(e["lab"]["c"], e["p0"], e["p1"]) for e in edges]
     return {"flows": len(edges), "crossings": crossings, "min_crossing_angle": min(angles) if angles else None,
             "lines_through_shapes": through, "label_overlaps": lab_lab, "labels_on_shapes": lab_shape,
-            "labels_on_other_lines": lab_line, "length_cv": round(cv, 2), "longest_flow": round(max(lengths or [0]))}
+            "labels_on_other_lines": lab_line, "length_cv": round(cv, 2), "longest_flow": round(max(lengths or [0])),
+            "label_dist_mean": round(sum(dists) / len(dists), 1) if dists else 0,
+            "label_dist_max": round(max(dists), 1) if dists else 0}
 
 # ----------------------------------------------------------------- draw.io output
 

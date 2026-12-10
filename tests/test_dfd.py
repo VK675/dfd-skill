@@ -760,5 +760,14 @@ class ProcessZero(unittest.TestCase):
         m["diagrams"][0]["flows"].append({"from": ext, "to": "worker", "name": "Pay"})
         self.assertNotIn("B02", [c for _, c in codes(m)])
 
+class LabelDistance(unittest.TestCase):
+    def test_metrics_report_label_distance_and_context_labels_hug_their_arrows(self):
+        m = dfd.load(os.path.join(EX, "webshop.json"))
+        dfd.to_drawio(m)
+        ctx = m["diagrams"][0]["_metrics"]
+        self.assertIn("label_dist_max", ctx)
+        self.assertLessEqual(ctx["label_dist_max"], 26)     # was 39 px before the hugging side labels
+
+
 if __name__ == "__main__":
     unittest.main()
