@@ -846,6 +846,7 @@ def context_ports(m, d, pos, edges, round_):
         pts = {id(e): outline(theta[id(e)]) for e in fl}
         order = sorted(fl, key=lambda e: pts[id(e)][1] if horiz else pts[id(e)][0])
         pitch = max(CTX_LANE, max(e["size"][1] for e in fl) + CTX_LANE_GAP)   # room for the tallest label on its own arrow
+        if m.get("lane_pitch"): pitch = max(pitch, float(m["lane_pitch"]))   # model option: wider lanes so a label fits on its own diagonal arrow
         for k, e in enumerate(order):
             lane = (k - (len(fl) - 1) / 2) * pitch             # one lane per flow, centred on the face
             if horiz:
@@ -993,6 +994,17 @@ def page_geometry(m, d, pos, flows):
             best = min(e["cands"], key=lambda cd: cost(e, cd, edges))
             if best is not e["lab"]: e["lab"] = best; changed = True
         if not changed: break
+    if m.get("labels_on_lines") and d["expands"] is None:   # model option: each label sits on its own arrow, at its middle
+        seen_pair = {}
+        for e in edges:                                    # near the entity end: the lanes are widest there
+            (x0, y0), (x1, y1) = e["p0"], e["p1"]
+            key_ = frozenset((e["a"], e["b"])); k_ = seen_pair.get(key_, 0); seen_pair[key_] = k_ + 1
+            near = 0.3                                     # the text sits 30% of the way from the entity to the system
+            frac = near if e["a"] in m["entities"] else 1 - near   # fraction from p0 to the point near the entity
+            t_ = -1 + 2 * frac
+            c = (x0 + (x1 - x0) * frac, y0 + (y1 - y0) * frac); w, h = e["size"]
+            e["lab"] = {"t": round(t_, 3), "off": (0, 0), "box": (c[0] - w / 2, c[1] - h / 2, c[0] + w / 2, c[1] + h / 2),
+                         "c": c, "side": "on", "straight": False, "pref": False}
     return edges
 
 def page_metrics(edges, pos, P):
@@ -1000,7 +1012,7 @@ def page_metrics(edges, pos, P):
     crossings, angles = 0, []
     for i, e in enumerate(edges):
         for o in edges[i + 1:]:
-            if {e["a"], e["b"]} & {o["a"], o["b"]}: continue
+            if any(math.hypot(p_[0] - q_[0], p_[1] - q_[1]) < 2 for p_ in (e["p0"], e["p1"]) for q_ in (o["p0"], o["p1"])): continue   # same port: they meet there
             if _seg_cross(e["p0"], e["p1"], o["p0"], o["p1"]):
                 crossings += 1
                 cosang = abs(e["u"][0] * o["u"][0] + e["u"][1] * o["u"][1])
