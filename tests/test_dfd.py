@@ -483,6 +483,26 @@ class Robustness(unittest.TestCase):
         self.assertIn("N01", per["aluno"])
         self.assertGreaterEqual(dfd.diff_models(dfd.load(ref), m)["flow_recall"], 0.9)
 
+    def test_hand_drawn_gane_sarson_plain_boxes_are_processes(self):
+        # processes drawn as plain boxes with the number on the first line (Gane-Sarson by hand)
+        xml = ('<mxfile><diagram name="p"><mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>'
+               '<mxCell id="a" value="Cliente" style="rounded=0;" vertex="1" parent="1"><mxGeometry x="0" y="0" width="100" height="50" as="geometry"/></mxCell>'
+               '<mxCell id="b" value="0&lt;hr&gt;АИС" style="rounded=0;" vertex="1" parent="1"><mxGeometry x="200" y="0" width="100" height="80" as="geometry"/></mxCell>'
+               '<mxCell id="c" value="1&lt;br&gt;Оформить" style="rounded=0;" vertex="1" parent="1"><mxGeometry x="400" y="0" width="100" height="80" as="geometry"/></mxCell>'
+               '<mxCell id="d" value="D1 | Pedidos" style="rounded=0;" vertex="1" parent="1"><mxGeometry x="600" y="0" width="160" height="40" as="geometry"/></mxCell>'
+               '<mxCell id="e1" value="Pedido" edge="1" parent="1" source="a" target="c"><mxGeometry relative="1" as="geometry"/></mxCell>'
+               '<mxCell id="e2" value="Pedido" edge="1" parent="1" source="c" target="d"><mxGeometry relative="1" as="geometry"/></mxCell>'
+               '</root></mxGraphModel></diagram></mxfile>')
+        with tempfile.TemporaryDirectory() as t:
+            p = os.path.join(t, "gs.drawio")
+            with open(p, "w", encoding="utf-8") as f: f.write(xml)
+            m, notes = dfd.import_drawio([p])
+        self.assertEqual(m["notation"], "gane-sarson")
+        self.assertEqual(list(m["entities"].values()), ["Cliente"])
+        procs = [v for d_ in m["diagrams"] for v in d_["processes"].values()]
+        self.assertTrue(any("Оформить" in v for v in procs), procs)
+        self.assertEqual(m["stores"], {"D1": "Pedidos"})
+
     def test_hand_drawn_gane_sarson_store_box(self):
         xml = ('<mxfile><diagram name="p"><mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>'
                '<mxCell id="a" value="Cliente" style="rounded=0;" vertex="1" parent="1"><mxGeometry x="0" y="0" width="100" height="50" as="geometry"/></mxCell>'

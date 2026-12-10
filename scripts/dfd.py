@@ -1644,7 +1644,10 @@ def classify(style, value):
     if "swimlane" in s or "shape=umlLifeline" in s: return "process"
     if "rounded=1" in s and re.match(r"^\s*(P?\d+(\.\d+)*)", value or ""): return "process"
     if re.match(r"^\s*(D|DS|M|F|T)\d+\s*([|:\-–]|\s)", value or ""): return "store_label"   # 'D1 | Pedidos' as a plain box
+    if PLAIN_GS_PROCESS.match(value or ""): return "process"   # hand-drawn Gane-Sarson: plain box, number on its own line ('1<br>Оформить', '0<hr>АИС')
     return "entity"
+
+PLAIN_GS_PROCESS = re.compile(r"^\s*P?\d+(\.\d+)*\s*\n\S")
 
 PID = re.compile(r"^\s*P?(\d+(?:\.\d+)*)\.?\s*[-:–]?\s*(.*)$", re.S)
 
@@ -1756,7 +1759,7 @@ def import_drawio(paths):
                 continue
             if k == "process":
                 st_ = cells[cid].get("style") or ""
-                gane_votes += 1 if ("rounded=1" in st_ and "ellipse" not in st_) else (-1 if "ellipse" in st_ else 0)
+                gane_votes += 1 if ("rounded=1" in st_ and "ellipse" not in st_) else (-1 if "ellipse" in st_ else (1 if PLAIN_GS_PROCESS.match(v) else 0))
                 mm = PID.match(v)
                 own = (style_val(st_, "dfdId") or "").split("#")[0]
                 if own:                                   # written by dfd.py: the id is exact, the name follows it
