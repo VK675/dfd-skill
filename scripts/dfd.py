@@ -1371,7 +1371,7 @@ def to_tables(m):
     names = {}
     for d in m["diagrams"]:
         for f in d["flows"]:
-            if f.get("name") and kind(m, d, f["from"]) != "store" and kind(m, d, f["to"]) != "store":
+            if f.get("name"):                      # store flows carry data too: they belong in the dictionary
                 names.setdefault(f["name"], t[11])
     for v in m["stores"].values(): names[v] = t[12]
     for k in m["dictionary"]: names.setdefault(k, "")

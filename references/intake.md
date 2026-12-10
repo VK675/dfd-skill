@@ -56,7 +56,7 @@
 | E2 | Why now: new design, security review, compliance (PCI DSS, GDPR art. 30, ISO 27001, SOC 2), incident, onboarding? | design review |
 | E3 | Which threat framework, if any: STRIDE, LINDDUN (privacy), PASTA, the team's own checklist? | STRIDE per element |
 | E4 | What is the source of truth I may read: repo, OpenAPI, IaC (Terraform, k8s), architecture diagram? | the repo |
-| E5 | Where will the diagram live and who owns it (repo path, wiki, threat-model tool)? Format: Mermaid in git, JSON model, draw.io, Threat Dragon? | Mermaid + JSON in the repo |
+| E5 | Where will the diagram live and who owns it (repo path, wiki, threat-model tool)? Format: Mermaid in git, JSON model, draw.io? (Threat Dragon or TMT: export by hand; the skill does not import them) | Mermaid + JSON in the repo |
 | E6 | Which data classes exist in your company (public / internal / confidential / PII / card data / secrets)? | PII, secret, card data, internal |
 | E7 | What is out of scope (shared platform, identity provider, cloud provider internals)? | shared platforms as external entities |
 | E8 | What are the crown jewels (the data or function whose loss hurts most), and who is the attacker: outsider, malicious tenant/customer, insider, compromised dependency? | customer PII and payments; outsider + compromised dependency | prioritises STRIDE rows |
