@@ -2524,6 +2524,15 @@ def auto_layout(m, di, tries=4, iters=15000, workers=None, log=print, budget=150
     log(f"  {done + 1} candidates; kept {best[3]}: {json.dumps(best[2])}")
     return best[1], best[2]
 
+def save_model(path, raw, lang="en"):
+    """Write a model file. If the file on disk has saved positions, it is first kept as <path>.bak (same folder) and one
+    line says where it went: a new layout must not silently replace positions someone placed (the old file is the undo)."""
+    with open(path, "rb") as f: old = f.read()
+    if any(d.get("positions") for d in json.loads(old.decode("utf-8")).get("diagrams", [])):
+        with open(path + ".bak", "wb") as f: f.write(old)
+        print(msg("LAY.bak", lang, path=path + ".bak"))
+    with open(path, "w", encoding="utf-8") as f: json.dump(raw, f, ensure_ascii=False, indent=2)
+
 # ----------------------------------------------------------------- own methods: lineage, stories, diff
 
 def flatten(m):
@@ -2963,7 +2972,7 @@ def main():
         pos = orient(m, d, d["positions"])
         if a.write:
             raw["diagrams"][a.diagram]["positions"] = pos
-            with open(a.model, "w", encoding="utf-8") as f: json.dump(raw, f, ensure_ascii=False, indent=2)
+            save_model(a.model, raw, m.get("lang", "en"))
             print("positions re-oriented and written")
         else: print(json.dumps(pos, ensure_ascii=False)); print("(dry run: add --write to save)")
         return
@@ -2991,7 +3000,7 @@ def main():
             if pos is not None: raw["diagrams"][di]["positions"] = pos
             else: raw["diagrams"][di].pop("positions", None)
         if a.write:
-            with open(a.model, "w", encoding="utf-8") as f: json.dump(raw, f, ensure_ascii=False, indent=2)
+            save_model(a.model, raw, m.get("lang", "en"))
             print(f"positions written into {a.model}")
         else: print("(dry run: add --write to save)")
         return
@@ -3003,7 +3012,7 @@ def main():
         if a.write:
             raw = json.load(open(a.model, encoding="utf-8"))
             raw["diagrams"][a.diagram]["positions"] = pos
-            with open(a.model, "w", encoding="utf-8") as f: json.dump(raw, f, ensure_ascii=False, indent=2)
+            save_model(a.model, raw, m.get("lang", "en"))
             print(f"positions written into {a.model}")
         return
     if a.cmd in ("tables", "stride"):

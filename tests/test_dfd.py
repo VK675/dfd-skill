@@ -1084,6 +1084,18 @@ class ReviewFixes(unittest.TestCase):
                     dfd.import_drawio([p])
                 self.assertEqual("save the file as UTF-8" in str(cm.exception), name != "broken", str(cm.exception))
 
+    def test_layout_write_keeps_the_previous_model_as_bak(self):
+        # layout --write over saved positions: the old file is kept as <model>.bak in the same folder, and the run says so
+        with open(os.path.join(EX, "biblioteca.json"), "rb") as f: old = f.read()
+        with tempfile.TemporaryDirectory() as td:
+            model_path = os.path.join(td, "model.json")
+            with open(model_path, "wb") as f: f.write(old)
+            r = subprocess.run([sys.executable, "-B", os.path.join(ROOT, "scripts", "dfd.py"), "layout", model_path,
+                                "--diagram", "2", "--budget", "20", "--write"], capture_output=True, text=True, timeout=600)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            with open(model_path + ".bak", "rb") as f: self.assertEqual(f.read(), old)
+            self.assertIn("model.json.bak", r.stdout)
+
 class FourLevels(unittest.TestCase):
     """A fourth page: the decomposition of process 2.1 of the library example. Balanced, drawn and read back without loss."""
     def model(self):
