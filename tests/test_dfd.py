@@ -1222,6 +1222,22 @@ class ReviewFixes(unittest.TestCase):
         notes = [(i["severity"], i["diagram"]) for i in dfd.check(m) if i["code"] == "E02" and "'Receipt'" in i["message"]]
         self.assertEqual(notes, [("info", dfd.diagram_title(m, m["diagrams"][0]))])
 
+    def test_inherited_annotations_are_drawn_on_the_child_page(self):
+        m = dfd.load(os.path.join(FIX, "inherit_child.json"))
+        self.assertEqual(dfd.to_drawio(m).count("[PII · HTTP · plaintext]"), 2)      # the context flow and the child flow that inherits it
+
+    def test_import_reads_inherited_annotations_back_as_inherited(self):
+        m = dfd.load(os.path.join(FIX, "inherit_child.json"))
+        with tempfile.TemporaryDirectory() as td:
+            path = os.path.join(td, "inherit.drawio")
+            with open(path, "w", encoding="utf-8") as fh: fh.write(dfd.to_drawio(m))
+            back, _ = dfd.import_drawio([path])
+        page = next(d for d in back["diagrams"] if d["expands"] == "0")
+        child = next(f for f in page["flows"] if f["name"] == "Order" and f["to"] in page["processes"])
+        self.assertEqual([k for k in ("protocol", "auth", "encrypted", "data") if k in child], [])        # not the child's own
+        inherited = next(f for f in dfd.flatten(back) if f["name"] == "Order" and f["_d"]["expands"] == "0")
+        self.assertEqual((inherited["protocol"], inherited["encrypted"], inherited["data"]), ("HTTP", False, "PII"))
+
 class FourLevels(unittest.TestCase):
     """A fourth page: the decomposition of process 2.1 of the library example. Balanced, drawn and read back without loss."""
     def model(self):

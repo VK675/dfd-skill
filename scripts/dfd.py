@@ -1067,6 +1067,7 @@ def flow_attr_style(f):
     out = "".join(f"{k}={urllib.parse.quote(str(f[a]), safe='')};" for a, k in FLOW_ATTRS if f.get(a))
     if f.get("encrypted") is False: out += "dfdEnc=0;"
     elif f.get("encrypted") is True: out += "dfdEnc=1;"
+    if f.get("_inh"): out += "dfdInh=" + ",".join(f["_inh"]) + ";"       # inherited from the parent page: import leaves these out
     return out
 
 def style_val(st, key):
@@ -1109,7 +1110,7 @@ def pin_copies(m, d):
         return min(cands, key=lambda k: math.hypot(centre(k)[0] - ox, centre(k)[1] - oy))
     out = []
     for f in d["flows"]:
-        g = dict(f)
+        g = drawn(m, d, f)
         g["from"] = pick(f["from"], f["to"]); g["to"] = pick(f["to"], g["from"] if g["from"] in P else f["from"])
         out.append(g)
     return out
@@ -1132,7 +1133,7 @@ def split_heavy(m, d):
                 alias[(e, q)] = e if i * groups // len(ps) == 0 else f"{e}#{i * groups // len(ps)}"
     out = []
     for f in d["flows"]:
-        g = dict(f)
+        g = drawn(m, d, f)
         if (f["from"], f["to"]) in alias: g["from"] = alias[(f["from"], f["to"])]
         if (f["to"], f["from"]) in alias: g["to"] = alias[(f["to"], f["from"])]
         out.append(g)
@@ -2155,12 +2156,13 @@ def import_drawio(paths, notation=None):
             fl_ = {"from": a, "to": b, "name": name}
             mt = re.match(r"^(.*?)\s*\[([^\]]*)\]\s*$", name or "", re.S)     # 'Order\n[PII · HTTPS]' -> name + tags
             if mt: fl_["name"] = re.sub(r"\s+", " ", mt.group(1)).strip()
+            inh_ = set(filter(None, (style_val(st, "dfdInh") or "").split(",")))     # inherited from the parent page: not the flow's own
             for attr, key in FLOW_ATTRS:
                 v_ = style_val(st, key)
-                if v_: fl_[attr] = v_
-            if style_val(st, "dfdEnc") in ("0", "1"): fl_["encrypted"] = style_val(st, "dfdEnc") == "1"
+                if v_ and attr not in inh_: fl_[attr] = v_
+            if style_val(st, "dfdEnc") in ("0", "1") and "encrypted" not in inh_: fl_["encrypted"] = style_val(st, "dfdEnc") == "1"
             if "dfdControl=1" in st: fl_["control"] = True
-            if mt and not any(style_val(st, k) for _, k in FLOW_ATTRS):
+            if mt and not any(style_val(st, k) for _, k in FLOW_ATTRS) and style_val(st, "dfdInh") is None:
                 tags = [t_.strip() for t_ in re.split(r"[·|,]", mt.group(2)) if t_.strip()]
                 if "plaintext" in tags: fl_["encrypted"] = False; tags.remove("plaintext")
                 for attr, t_ in zip(("data", "protocol", "auth"), tags): fl_[attr] = t_
@@ -2638,6 +2640,12 @@ def e02_repeat(m, d, f):
     if any(f.get(k) not in (None, "") for k in E02_KEYS): return False
     s = source(m, d, f)
     return s is not None and e02_case(m, inherit(m, s[0], s[1])) is not None
+
+def drawn(m, d, f):
+    """A copy of a flow as the drawing shows it: the inherited annotations included, and their names in _inh, so that the
+    style says dfdInh and import reads those values back as inherited, not as the flow's own."""
+    eff, taken = inherit_taken(m, d, f)
+    return dict(eff, _inh=taken) if taken else dict(f)
 
 def flatten(m):
     """The model as one graph of leaf processes: every flow from the deepest diagram that shows it, with the
