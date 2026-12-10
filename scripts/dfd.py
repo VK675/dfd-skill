@@ -501,18 +501,12 @@ def check(m):
     annotated = bool(m.get("boundaries")) or any(any(k in f for k in ("data", "protocol", "auth", "encrypted"))
                                                   for d in m["diagrams"] for f in d["flows"])
     if annotated:
-        def e02(f, W, nm):      # classified data in plaintext across a boundary; flatten() leaves out the context page's flows
-            if crosses(m, f) and f.get("encrypted") is False and f.get("data"):
-                add("info" if f.get("accepted_risk") else "error", "E02.accepted" if f.get("accepted_risk") else "E02", W, nm=nm, data=f['data'], risk=f.get("accepted_risk"))
-            elif f.get("accepted_risk"):                  # a recorded decision: say who took it, wherever the flow is
-                add("info", "E02.risk", W, nm=nm, risk=f["accepted_risk"])
         seen_e = set()
         for f in flatten(m):
             key = (f["from"], f["to"], norm(f.get("name", "")))
             if key in seen_e: continue
             seen_e.add(key)
             W = diagram_title(m, f["_d"]); nm = f.get("name") or "(record)"
-            e02(f, W, nm)
             if crosses(m, f):
                 if plain_protocol(f) and f.get("encrypted") is not True and f.get("encrypted") is not False:
                     add("info" if f.get("accepted_risk") else ("error" if f.get("data") else "warn"), "E05.data" if f.get("data") else "E05", W, nm=nm, proto=f['protocol'], data=f.get("data"))
@@ -522,9 +516,15 @@ def check(m):
                     add("warn", "E01.proto", W, nm=nm, frm=label(m, f['from']), proto=f['protocol'])
                 if not f.get("protocol") and not f.get("auth"):
                     add("warn", "E01.none", W, nm=nm, frm=label(m, f['from']), to=label(m, f['to']))
-        for d in m["diagrams"]:
-            if d["expands"] is None:                              # the context page: its flows are replaced by the children's
-                for f in d["flows"]: e02(f, diagram_title(m, d), f.get("name") or "(record)")
+        for d in m["diagrams"]:                                   # E02 on every page's own flows: flatten() leaves out decomposed ones
+            for f in d["flows"]:
+                eff = inherit(m, d, f)
+                case = e02_case(m, eff)
+                if case is None or e02_repeat(m, d, f): continue
+                W = diagram_title(m, d); nm = f.get("name") or "(record)"
+                if case == "error": add("error", "E02", W, nm=nm, data=eff["data"])
+                elif case == "accepted": add("info", "E02.accepted", W, nm=nm, data=eff["data"], risk=eff["accepted_risk"])
+                else: add("info", "E02.risk", W, nm=nm, risk=eff["accepted_risk"])
         for d in m["diagrams"]:
             P = d["expands"]
             if P is None or P not in {x for d2 in m["diagrams"] for x in d2["processes"]}: continue
@@ -2588,21 +2588,21 @@ def report_misses(m, d, met, log=print):
 # ----------------------------------------------------------------- own methods: lineage, stories, diff
 
 INHERITED = ("data", "protocol", "auth", "encrypted")
+E02_KEYS = ("data", "encrypted", "accepted_risk")        # what E02 reads on a flow: its class, its plaintext, its recorded risk
 
 def refines(m, child_name, parent_name):
     """The child flow's name is the parent flow's name, one of its dictionary parts or one part of a bundle (balancing's rule)."""
     comps = components(m, parent_name)
     return norm(child_name) in comps or any(norm(b) in comps for b in split_bundle(child_name))
 
-def inherit(m, d, f, _seen=frozenset()):
-    """Engineer mode, one place for check and stride (through flatten()): a flow on a decomposition page takes protocol,
-    auth, encrypted and data from the parent-page flow it belongs to, unless it sets its own value. That is the flow with
-    the same external end and direction and the decomposed process at its other end. Several candidates: the name decides;
-    a single candidate with another name is the same flow renamed (B03). Returns f itself when nothing is inherited."""
+def source(m, d, f):
+    """Engineer mode: the parent-page flow that a flow on a decomposition page belongs to, as (diagram, flow), or None. That is
+    the flow with the same external end and direction and the decomposed process at its other end. Several candidates: the
+    name decides; a single candidate with another name is the same flow renamed (B03)."""
     P = d["expands"]
-    if P is None or id(d) in _seen or P in (f["from"], f["to"]): return f
+    if P is None or P in (f["from"], f["to"]): return None
     ends = [x for x in (f["from"], f["to"]) if x in d["processes"]]
-    if len(ends) != 1: return f                                   # inside the page, or not touching it
+    if len(ends) != 1: return None                                # inside the page, or not touching it
     c = ends[0]
     x = f["to"] if f["from"] == c else f["from"]                  # the external end
     into = f["to"] == c
@@ -2610,11 +2610,34 @@ def inherit(m, d, f, _seen=frozenset()):
              if P in (pf["from"], pf["to"]) and (pf["to"] == P) == into
              and (pf["to"] if pf["from"] == P else pf["from"]) == x]
     named = [cp for cp in cands if refines(m, f.get("name", ""), cp[1].get("name", ""))]
-    pick = named[0] if len(named) == 1 else (cands[0] if len(cands) == 1 and not named else None)
-    if pick is None: return f
-    up = inherit(m, pick[0], pick[1], _seen | {id(d)})
+    return named[0] if len(named) == 1 else (cands[0] if len(cands) == 1 and not named else None)
+
+def inherit_taken(m, d, f, _seen=frozenset()):
+    """The flow with the annotations it inherits, and the names of those: (f, []) when it inherits nothing. A flow on a
+    decomposition page takes protocol, auth, encrypted and data from its source (source()), unless it sets its own value."""
+    s = source(m, d, f)
+    if s is None or id(d) in _seen: return f, []
+    up, _ = inherit_taken(m, s[0], s[1], _seen | {id(d)})
     take = {k: up[k] for k in INHERITED if up.get(k) not in (None, "") and f.get(k) in (None, "")}
-    return dict(f, **take) if take else f
+    return (dict(f, **take), sorted(take)) if take else (f, [])
+
+def inherit(m, d, f):
+    """Engineer mode, one place for check, stride and the drawing (through flatten()): the flow with its inherited annotations."""
+    return inherit_taken(m, d, f)[0]
+
+def e02_case(m, f):
+    """What E02 says about a flow with its effective values: 'error' (classified data in plaintext across a boundary),
+    'accepted' (the same, with a recorded risk), 'risk' (only a recorded risk) or None."""
+    if crosses(m, f) and f.get("encrypted") is False and f.get("data"):
+        return "accepted" if f.get("accepted_risk") else "error"
+    return "risk" if f.get("accepted_risk") else None
+
+def e02_repeat(m, d, f):
+    """True when a child flow sets none of the E02 values itself and its parent-page flow already reports E02 for it: the owner
+    decided about the flow once, so the child page does not say it again."""
+    if any(f.get(k) not in (None, "") for k in E02_KEYS): return False
+    s = source(m, d, f)
+    return s is not None and e02_case(m, inherit(m, s[0], s[1])) is not None
 
 def flatten(m):
     """The model as one graph of leaf processes: every flow from the deepest diagram that shows it, with the

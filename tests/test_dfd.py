@@ -1202,6 +1202,17 @@ class ReviewFixes(unittest.TestCase):
         req = next(f for f in dfd.flatten(m) if f["name"] == "Request")
         self.assertNotIn("data", req); self.assertNotIn("protocol", req)
 
+    def test_child_flow_does_not_repeat_the_e02_its_parent_reports(self):
+        m = dfd.load(os.path.join(FIX, "inherit_child.json"))       # the child 'Order' only inherits the context flow's plaintext PII
+        e02 = [(i["severity"], i["diagram"]) for i in dfd.check(m) if i["code"] == "E02"]
+        self.assertEqual(e02, [("error", dfd.diagram_title(m, m["diagrams"][0]))])
+
+    def test_child_flow_with_its_own_plaintext_keeps_its_e02(self):
+        m = dfd.load(os.path.join(FIX, "inherit_child.json"))
+        next(f for f in m["diagrams"][1]["flows"] if f["name"] == "Order")["encrypted"] = False    # its own plaintext annotation
+        e02 = sorted((i["severity"], i["diagram"]) for i in dfd.check(m) if i["code"] == "E02")
+        self.assertEqual(e02, sorted([("error", dfd.diagram_title(m, m["diagrams"][0])), ("error", dfd.diagram_title(m, m["diagrams"][1]))]))
+
 class FourLevels(unittest.TestCase):
     """A fourth page: the decomposition of process 2.1 of the library example. Balanced, drawn and read back without loss."""
     def model(self):
