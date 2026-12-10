@@ -67,7 +67,7 @@ Use `references/questions.md`. Order: boundary → entities → events (includin
 - Build the **event list** (event | type external/temporal | trigger data | response = process | outputs | stores). Each event response becomes a level-1 process; group if more than ~9.
 - **Time-triggered events** (daily list, reminder 2 days before, monthly report): no "Clock" entity in Yourdon/Gane–Sarson. The process reads the stores it needs; the trigger is written in the event list (`dfd.py check` notes such processes as T01 so you remember to).
 - **Business rules** (max 20 per class, cancel up to 2 h before, 3 no-shows → block) are not flows. They go into the minispec of the process that applies them; the DFD only shows the data the rule needs (bookings, class capacity) and the outcome (refusal notice).
-- Draft the context diagram early and refine it; beginners correct a draft faster than they answer a long questionnaire.
+- Draft the context diagram early and refine it, unless the job is coach mode (graded work): there, the student drafts and you ask. Beginners correct a draft faster than they answer a long questionnaire.
 - For practice, the user can interview a simulated employee: spawn the `dfd-stakeholder` agent with the case brief (only if the user wants that).
 
 ### Build - produce the diagrams
