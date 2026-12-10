@@ -41,6 +41,7 @@
 | U22 | Is "the system" only the software, or the whole organisation with its staff? | the software plus the work it automates; staff who only use it are entities | the most frequent boundary error: employees as entities vs processes |
 | U23 | Did the teacher give a fixed list of processes or entities, or a sample answer? | no | what may be suggested; how to read `grade --reference` |
 | U24 | What did you lose marks for last time? | — | which problems go first in the coach reply |
+| U25 | Which shape do stores and the system boundary use: open bar, labelled box, or dashed container? Are external entities plain rectangles? | open bar for stores, dashed or solid box for the boundary, entities as rectangles | before drawing level 1; grayscale check (U18) |
 | T1 | (teacher) Per-student reports, a class summary of common errors, or both? Rubric with weights? Your own reference model? | both; no weights | before `grade` |
 | T5 | (teacher) Should naming notes (noun process names, "dados", Excel) count, and how many points per code? | they count as notes, no points | how to read the Names section of `grade`; weights for a rubric |
 | T6 | (teacher) May student names appear in the reports and class table, or anonymise? | anonymise before sharing | file names used as row names |
@@ -70,6 +71,9 @@
 | E19 | (if E9) Is the retrieval store shared between customers/tenants? Who can upload into it? | shared, staff upload | LLM08 access control per document, LLM04 poisoning |
 | E20 | (if E9) Are prompts, completions and tool calls logged, where, and for how long? | logged 30 days | PII at rest in logs, GDPR retention, a log store in the model |
 | E21 | What does "auth" mean on each hop (user-delegated or service identity)? Is any hop plain HTTP/MQTT inside the network? | service identity inside, user session at the edge | `auth` and `protocol` values; E05 for plaintext hops |
+| E22 | Do several customers or tenants share one process or store (one database, one service)? Who can read another tenant's rows? | shared, isolated by tenant id | cross-tenant disclosure; one store per tenant or a tenant column |
+| E23 | Are there queues, caches, backups or replicas with copies of the same data? Where do they run and how long is data kept? | yes if the system has them; each copy is its own store | hidden stores (PCI DSS 1.2.4, GDPR art. 30 retention) |
+| E24 | Besides the model provider (E14), which third parties process personal data for you? For each: is a DPA signed (controller/processor) and where is the data stored? | ask per processor; no DPA = a finding | GDPR art. 28 processors, transfers; `classification` and crossings |
 | E10 | Is there an existing threat model or DFD to update? What changed since: new service, third party, data class, boundary? | start fresh | delta modelling; `dfd.py diff old.json new.json` |
 | E11 | Where do findings go (Jira, GitHub issues) and who owns each? | GitHub issues, owner = service owner | a session is done only when work items exist (Microsoft SDL) |
 | E12 | Which jurisdictions and regulations apply (GDPR, HIPAA, PCI DSS, data residency)? | GDPR if EU users | classification tags, which crossings matter, art. 30 / PCI 1.2.4 views |
